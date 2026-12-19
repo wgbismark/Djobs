@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The D-JOBS home-D mark, same geometry as DjMark, for the launch screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillType="evenOdd" android:fillColor="#111113"
+        android:pathData="M12,10 H50 A40,40 0 0,1 50,90 H12 Z M31,48 L50,29 L69,48 V72 H31 Z"/>
+    <path android:strokeColor="#E3A72F" android:strokeWidth="6.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M40.5,58 L47,64.5 L60,51.5"/>
+</vector>

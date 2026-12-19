@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen: the app's paper colour with the mark in the middle, so the
+     animated Flutter splash picks up exactly where this leaves off. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_bg" />
+    <item android:gravity="center" android:drawable="@drawable/splash_mark" />
+</layer-list>
