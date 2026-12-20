@@ -38,6 +38,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final List<String> _pending = [];
   final Set<String> _areas = {};
   final _areaController = TextEditingController();
+  final _districtSearch = TextEditingController();
   /// Their name as on the Ghana Card (sent as full_name when they register).
   late final _name = TextEditingController(text: _startName(context.read<SessionStore>().me?.name ?? ''));
   static String _startName(String n) => const ['D-JOBS artisan', 'Artisan', 'D-JOBS customer'].contains(n.trim()) ? '' : n;
@@ -57,6 +58,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   void dispose() {
     _areaController.dispose();
+    _districtSearch.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -146,6 +148,77 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       _areas.add(area);
       _areaController.clear();
     });
+  }
+
+  Future<void> _chooseDistrict(List<RegistrationDistrict> districts) async {
+    _districtSearch.clear();
+    final result = await showDjSheet<String>(
+      context,
+      scroll: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final query = _districtSearch.text.trim().toLowerCase();
+          final matches = districts.where((district) {
+            if (_regionCode.isNotEmpty &&
+                district.region.isNotEmpty &&
+                district.region != _regionCode) {
+              return false;
+            }
+            return query.isEmpty ||
+                district.name.toLowerCase().contains(query) ||
+                district.code.toLowerCase().contains(query);
+          }).toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Choose your district', style: djDisplay(20, weight: 800)),
+              const SizedBox(height: 10),
+              DjInput(
+                controller: _districtSearch,
+                hint: 'Search district',
+                prefixIcon: Symbols.search_rounded,
+                onChanged: (_) => setSheetState(() {}),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final district in matches)
+                      ListTile(
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 4),
+                        title: Text(
+                          district.name,
+                          style: dj(15, weight: 650),
+                        ),
+                        subtitle: Text(
+                          district.code,
+                          style: dj(12, color: DJ.mute),
+                        ),
+                        trailing: _districtCode == district.code
+                            ? Icon(
+                                Symbols.check_circle_rounded,
+                                color: DJ.teal,
+                                fill: 1,
+                              )
+                            : null,
+                        onTap: () =>
+                            Navigator.pop(sheetContext, district.code),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() => _districtCode = result);
+    }
   }
 
   @override
@@ -275,33 +348,42 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     DjField(
                       label: options.regions.isEmpty ? 'Your district' : 'Your district (optional)',
                       child: DjCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 4,
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _districtCode.isEmpty ? null : _districtCode,
-                            isExpanded: true,
-                            hint: Text(
-                              'Choose your district',
-                              style: dj(14, color: DJ.mute),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        onTap: () => _chooseDistrict(options.districts),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Symbols.location_on_rounded,
+                              size: 20,
+                              color: DJ.mute,
                             ),
-                            items: [
-                              for (final district in options.districts)
-                                if (_regionCode.isEmpty || district.region.isEmpty || district.region == _regionCode)
-                                DropdownMenuItem(
-                                  value: district.code,
-                                  child: Text(
-                                    district.name,
-                                    style: dj(14, weight: 650),
-                                  ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _districtCode.isEmpty
+                                    ? 'Choose your district'
+                                    : options.districts
+                                        .where(
+                                          (district) =>
+                                              district.code == _districtCode,
+                                        )
+                                        .firstOrNull
+                                        ?.name ??
+                                        'Choose your district',
+                                style: dj(
+                                  14,
+                                  weight: _districtCode.isEmpty ? 500 : 700,
+                                  color: _districtCode.isEmpty
+                                      ? DJ.mute
+                                      : DJ.navy,
                                 ),
-                            ],
-                            onChanged: (code) => setState(
-                              () => _districtCode = code ?? _districtCode,
+                              ),
                             ),
-                          ),
+                            Icon(
+                              Symbols.keyboard_arrow_down_rounded,
+                              color: DJ.mute,
+                            ),
+                          ],
                         ),
                       ),
                     ),

@@ -37,6 +37,7 @@ class DjobsApi {
   }
 
   Future<Json> getMe() => c.get('/me');
+
   /// Save the account's name (required before POST /jobs when user.name_required is true).
   Future<Json> updateMe(Json body) => c.patch('/me', body: body);
   Future<Json> getPublicPricing() => c.get('/public/pricing', auth: false);
@@ -61,8 +62,11 @@ class DjobsApi {
   Future<Json> setPayoutAccount(Json body) =>
       c.put('/artisan/payout-account', body: body);
   Future<Json> listMyRefunds() => c.get('/refunds');
+
   /// The customer's payments, newest first; status = pending | succeeded | failed | expired.
-  Future<Json> listMyPayments({String? status}) => pay.get('/payments', query: {'status': status});
+  Future<Json> listMyPayments({String? status}) =>
+      pay.get('/payments', query: {'status': status});
+
   /// The artisan's payments (rides, plans and other prompts they paid), newest first.
   Future<Json> listArtisanPayments() => pay.get('/artisan/payments');
   Future<Json> setRefundWallet(String refund, String network, String msisdn) =>
@@ -73,7 +77,12 @@ class DjobsApi {
 
   // ───── joining as an artisan ─────
   /// The partner manager closest to [lat]/[lng]: they approve the artisan. data is null if none yet.
-  Future<Json> closestPartnerManager(double lat, double lng) => c.post('/artisans/closest-partner-manager', body: {'lat': lat, 'lng': lng});
+  Future<Json> closestPartnerManager(double lat, double lng) => c.post(
+    '/artisans/closest-partner-manager',
+    body: {'lat': lat, 'lng': lng},
+  );
+  Future<Json> checkPartnerCode(String partnerCode) =>
+      c.post('/artisans/partner-code', body: {'partner_code': partnerCode});
   Future<Json> getRegistrationOptions() =>
       c.get('/artisans/registration-options');
   Future<Json> uploadKycDocument(String kind, ApiFile file, {String? key}) =>
@@ -89,32 +98,52 @@ class DjobsApi {
 
   /// An artisan's public profile, for a customer they quoted or worked for (else 404).
   /// photo_url is a 15-minute link: never store it.
-  Future<Json> getArtisanProfile(String artisan) => c.get('/artisans/${Uri.encodeComponent(artisan)}/profile');
+  Future<Json> getArtisanProfile(String artisan) =>
+      c.get('/artisans/${Uri.encodeComponent(artisan)}/profile');
 
   /// The artisan backs out while the job is accepted or on the way (409 after arriving).
   /// The response carries `cancels: {in_last_days, count, limit, paused}`.
-  Future<Json> artisanCancel(String job, String reason) => c.post('/jobs/$job/artisan-cancel', body: {'reason': reason});
+  Future<Json> artisanCancel(String job, String reason) =>
+      c.post('/jobs/$job/artisan-cancel', body: {'reason': reason});
 
   /// Messages after [after] (ids are in time order), and whether the chat is `open`.
-  Future<Json> listMessages(String job, {String? after}) => c.get('/jobs/$job/messages', query: {'after': after});
-  Future<Json> sendText(String job, String text) => c.post('/jobs/$job/messages', body: {'text': text});
-  Future<Json> sendPhoto(String job, ApiFile file) => c.post('/jobs/$job/messages', form: {'kind': 'photo'}, files: [file]);
-  Future<Json> sendVoice(String job, ApiFile file, int seconds) =>
-      c.post('/jobs/$job/messages', form: {'kind': 'voice', 'duration_seconds': '$seconds'}, files: [file]);
+  Future<Json> listMessages(String job, {String? after}) =>
+      c.get('/jobs/$job/messages', query: {'after': after});
+  Future<Json> sendText(String job, String text) =>
+      c.post('/jobs/$job/messages', body: {'text': text});
+  Future<Json> sendPhoto(String job, ApiFile file) =>
+      c.post('/jobs/$job/messages', form: {'kind': 'photo'}, files: [file]);
+  Future<Json> sendVoice(String job, ApiFile file, int seconds) => c.post(
+    '/jobs/$job/messages',
+    form: {'kind': 'voice', 'duration_seconds': '$seconds'},
+    files: [file],
+  );
 
   /// `{can_close, blockers, erase_after_days}`; blockers are sentences to show as they are.
   Future<Json> getClosure() => c.get('/me/closure');
-  Future<Json> closeAccount({String? reason}) => c.post('/me/closure', body: {'confirm': 'CLOSE', 'reason': ?reason});
+  Future<Json> closeAccount({String? reason}) =>
+      c.post('/me/closure', body: {'confirm': 'CLOSE', 'reason': ?reason});
 
   /// The contact form (also used by the website).
-  Future<Json> sendEnquiry(Json body) => c.post('/public/enquiries', body: {...body, 'website': ''}, auth: false);
+  Future<Json> sendEnquiry(Json body) =>
+      c.post('/public/enquiries', body: {...body, 'website': ''}, auth: false);
 
   /// Services, skills, work areas or years of experience; takes effect at once.
-  Future<Json> updateArtisanWork(Json changes) => c.patch('/artisans/me', body: changes);
+  Future<Json> updateArtisanWork(Json changes) =>
+      c.patch('/artisans/me', body: changes);
 
   /// Name, Ghana Card or MoMo number: D-JOBS staff approve it first; the artisan gets an SMS.
-  Future<Json> requestDetailChange(Json body) => c.post('/artisans/me/detail-changes', body: body);
-  Future<Json> withdrawDetailChange(String change) => c.post('/artisans/me/detail-changes/$change/withdraw');
+  Future<Json> requestDetailChange(Json body) =>
+      c.post('/artisans/me/detail-changes', body: body);
+  Future<Json> withdrawDetailChange(String change) =>
+      c.post('/artisans/me/detail-changes/$change/withdraw');
+  Future<Json> requestPartnerManagerChange(String partnerCode, String reason) =>
+      c.post(
+        '/artisans/me/partner-manager-changes',
+        body: {'partner_code': partnerCode, 'reason': reason},
+      );
+  Future<Json> withdrawPartnerManagerChange(String change) =>
+      c.post('/artisans/me/partner-manager-changes/$change/withdraw');
   Future<Json> resubmitKyc(List<String> documents, {String? key}) =>
       c.post('/artisans/me/resubmit', body: {'documents': documents}, key: key);
 
@@ -162,8 +191,11 @@ class DjobsApi {
     String job, {
     Wallet? wallet,
     required String key,
-  }) =>
-      pay.post('/jobs/$job/revision/approve', body: {...?wallet?.json}, key: key);
+  }) => pay.post(
+    '/jobs/$job/revision/approve',
+    body: {...?wallet?.json},
+    key: key,
+  );
   Future<Json> declineFeeRevision(String job) =>
       c.post('/jobs/$job/revision/decline');
   Future<Json> confirmJob(
@@ -180,7 +212,8 @@ class DjobsApi {
     int amount,
     Wallet w, {
     required String key,
-  }) => pay.post('/jobs/$job/tip', body: {'amount': amount, ...w.json}, key: key);
+  }) =>
+      pay.post('/jobs/$job/tip', body: {'amount': amount, ...w.json}, key: key);
   Future<Json> cancelJob(String job, {String? reason}) =>
       c.post('/jobs/$job/cancel', body: {'reason': ?reason});
   Future<Json> getPayment(String payment) => pay.get('/payments/$payment');
@@ -188,7 +221,10 @@ class DjobsApi {
   /// Development only: plays the customer approving or declining the PIN prompt
   /// (the server answers 404 once a real payments provider is connected).
   Future<Json> simulatePayment(String payment, {required bool approve}) =>
-      pay.post('/dev/payments/$payment/simulate', body: {'result': approve ? 'succeeded' : 'failed'});
+      pay.post(
+        '/dev/payments/$payment/simulate',
+        body: {'result': approve ? 'succeeded' : 'failed'},
+      );
 
   // ───── artisan jobs ─────
   Future<Json> setPresence(bool online, {Json? location}) => c.post(
@@ -198,8 +234,10 @@ class DjobsApi {
   Future<Json> listArtisanJobs(String view) =>
       c.get('/artisan/jobs', query: {'view': view});
   Future<Json> artisanEarnings() => c.get('/artisan/earnings');
+
   /// Withdraw from the wallet. Leave [amount] out to take everything available. [key] is the Idempotency-Key.
-  Future<Json> withdraw({int? amount, required String key}) => c.post('/artisan/withdrawals', body: {'amount': ?amount}, key: key);
+  Future<Json> withdraw({int? amount, required String key}) =>
+      c.post('/artisan/withdrawals', body: {'amount': ?amount}, key: key);
   Future<Json> sendEstimate(
     String job,
     int amount, {
@@ -209,11 +247,21 @@ class DjobsApi {
     '/jobs/$job/estimates',
     body: {'amount': amount, 'note': ?note, 'eta_minutes': ?etaMinutes},
   );
+
   /// Change a sent estimate until the customer books (the customer is told).
-  Future<Json> updateMyEstimate(String job, int amount, {String? note, int? etaMinutes}) =>
-      c.put('/jobs/$job/estimates/mine', body: {'amount': amount, 'note': note, 'eta_minutes': ?etaMinutes});
+  Future<Json> updateMyEstimate(
+    String job,
+    int amount, {
+    String? note,
+    int? etaMinutes,
+  }) => c.put(
+    '/jobs/$job/estimates/mine',
+    body: {'amount': amount, 'note': note, 'eta_minutes': ?etaMinutes},
+  );
+
   /// Take a sent estimate back; the request returns to the artisan's New list.
-  Future<Json> withdrawMyEstimate(String job) => c.post('/jobs/$job/estimates/mine/withdraw');
+  Future<Json> withdrawMyEstimate(String job) =>
+      c.post('/jobs/$job/estimates/mine/withdraw');
   Future<Json> startTravel(String job, {bool ride = false}) =>
       c.post('/jobs/$job/travel', body: {'mode': ride ? 'ride' : 'own'});
   Future<Json> shareLocation(String job, double lat, double lng) =>
@@ -224,8 +272,10 @@ class DjobsApi {
   Future<Json> reviseFee(String job, int fee, String reason) =>
       c.post('/jobs/$job/revise', body: {'fee': fee, 'reason': reason});
   Future<Json> completeJob(String job) => c.post('/jobs/$job/complete');
+
   /// Undo the artisan's last step within 10 minutes; 409 when it's too late.
-  Future<Json> undoStage(String job, String stage) => c.post('/jobs/$job/undo', body: {'stage': stage});
+  Future<Json> undoStage(String job, String stage) =>
+      c.post('/jobs/$job/undo', body: {'stage': stage});
 
   // ───── rides ─────
   Future<Json> listRideQuotes(String job, double lat, double lng) =>
@@ -552,5 +602,6 @@ class Wallet {
   const Wallet(this.network, this.msisdn);
   const Wallet.card() : network = 'card', msisdn = '';
   bool get isCard => network == 'card';
-  Json get json => isCard ? {'network': 'card'} : {'network': network, 'msisdn': msisdn};
+  Json get json =>
+      isCard ? {'network': 'card'} : {'network': network, 'msisdn': msisdn};
 }

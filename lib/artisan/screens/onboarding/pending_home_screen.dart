@@ -260,6 +260,17 @@ physics: const AlwaysScrollableScrollPhysics(),
                             value:
                                 '${me.years} year${me.years == 1 ? '' : 's'}',
                           ),
+                          if (me.partnerManagerName.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            _ProfileRow(
+                              icon: Symbols.support_agent_rounded,
+                              label: 'Partner manager',
+                              value: me.partnerManagerName +
+                                  (me.partnerManagerCode.isEmpty
+                                      ? ''
+                                      : ' · ${me.partnerManagerCode}'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -24,15 +24,22 @@ class ArtisanProfile {
   String ghanaCard;
   String regId;
   String? kycStatus, kycInfoRequest, kycDecisionReason;
+  String partnerManagerName = '';
+  String partnerManagerCode = '';
+  Map<String, dynamic>? partnerManagerChange;
+  String? partnerManagerChangeAllowedFrom;
   Verification verification;
   double? rating;
   int? jobsDone;
   int ratingsCount = 0;
+
   /// Every service the artisan offers (the first is the main one shown as [trade]).
   List<String> tradeCodes = [];
+
   /// The 10 latest customer reviews and the star breakdown ("1"–"5"), from GET /artisans/me.
   List<Map<String, dynamic>> reviews = [];
   Map<String, int> ratingBreakdown = {};
+
   /// The name, Ghana Card or MoMo change waiting for D-JOBS staff (pending_detail_change).
   Map<String, dynamic>? pendingChange;
   ArtisanProfile({
@@ -215,6 +222,11 @@ class SessionStore extends ChangeNotifier {
     final kyc = profile['kyc'] is Map
         ? Map<String, dynamic>.from(profile['kyc'] as Map)
         : const <String, dynamic>{};
+    final partner = profile['partner_manager'] is Map
+        ? Map<String, dynamic>.from(profile['partner_manager'] as Map)
+        : profile['partner'] is Map
+        ? Map<String, dynamic>.from(profile['partner'] as Map)
+        : const <String, dynamic>{};
     final status = profile['status'] as String?;
     final kycStatus = kyc['status'] as String?;
     final tradeCode = categoryCodes.firstOrNull ?? m.tradeCode;
@@ -241,6 +253,19 @@ class SessionStore extends ChangeNotifier {
       ..kycStatus = kycStatus
       ..kycInfoRequest = kyc['info_request'] as String?
       ..kycDecisionReason = kyc['decision_reason'] as String?
+      ..partnerManagerName =
+          (partner['business_name'] as String?) ??
+          (partner['name'] as String?) ??
+          m.partnerManagerName
+      ..partnerManagerCode =
+          (partner['account_code'] as String?) ??
+          (profile['partner_account_code'] as String?) ??
+          m.partnerManagerCode
+      ..partnerManagerChange = profile['partner_manager_change'] is Map
+          ? Map<String, dynamic>.from(profile['partner_manager_change'] as Map)
+          : null
+      ..partnerManagerChangeAllowedFrom =
+          profile['partner_manager_change_allowed_from'] as String?
       ..verification = _verification(status, kycStatus);
     if (ghanaCard != null) m.ghanaCard = ghanaCard;
     notifyListeners();
@@ -267,13 +292,26 @@ class SessionStore extends ChangeNotifier {
     me = ArtisanProfile(
       id: (u['id'] as String?) ?? 'me',
       name:
-          [p?['full_name'], p?['name'], p?['display_name'], u['name'], name]
-              .whereType<String>()
-              .where((s) => s.trim().isNotEmpty)
-              .firstOrNull ??
+          [
+            p?['full_name'],
+            p?['name'],
+            p?['display_name'],
+            u['name'],
+            name,
+          ].whereType<String>().where((s) => s.trim().isNotEmpty).firstOrNull ??
           'Artisan',
-      rating: ((p?['rating'] is Map ? (p!['rating'] as Map)['average'] : p?['rating']) ?? p?['rating_avg']) is num
-          ? (((p?['rating'] is Map ? (p!['rating'] as Map)['average'] : p?['rating']) ?? p?['rating_avg']) as num).toDouble()
+      rating:
+          ((p?['rating'] is Map
+                      ? (p!['rating'] as Map)['average']
+                      : p?['rating']) ??
+                  p?['rating_avg'])
+              is num
+          ? (((p?['rating'] is Map
+                            ? (p!['rating'] as Map)['average']
+                            : p?['rating']) ??
+                        p?['rating_avg'])
+                    as num)
+                .toDouble()
           : null,
       jobsDone: ((p?['jobs_count'] ?? p?['jobs_completed']) as num?)?.toInt(),
       email: (u['email'] as String?) ?? '',
@@ -297,13 +335,19 @@ class SessionStore extends ChangeNotifier {
       updateFromServerProfile(p);
     } else {
       me!
-      ..ratingsCount = (p?['ratings_count'] as num?)?.toInt() ?? 0
-      ..reviews = [...?(p?['reviews'] as List?)?.whereType<Map<String, dynamic>>()]
-      ..ratingBreakdown = {for (final e in ((p?['rating_breakdown'] as Map?) ?? const {}).entries) '${e.key}': (e.value as num?)?.toInt() ?? 0}
-      ..pendingChange = p?['pending_detail_change'] as Map<String, dynamic>?;
-    final photo = p?['photo_url'] as String?;
-    if (photo != null) livePhotos[me!.id] = photo;
-    notifyListeners();
+        ..ratingsCount = (p?['ratings_count'] as num?)?.toInt() ?? 0
+        ..reviews = [
+          ...?(p?['reviews'] as List?)?.whereType<Map<String, dynamic>>(),
+        ]
+        ..ratingBreakdown = {
+          for (final e
+              in ((p?['rating_breakdown'] as Map?) ?? const {}).entries)
+            '${e.key}': (e.value as num?)?.toInt() ?? 0,
+        }
+        ..pendingChange = p?['pending_detail_change'] as Map<String, dynamic>?;
+      final photo = p?['photo_url'] as String?;
+      if (photo != null) livePhotos[me!.id] = photo;
+      notifyListeners();
     }
   }
 
@@ -340,8 +384,14 @@ class SessionStore extends ChangeNotifier {
     notifyListeners();
     await endServerSession;
   }
+
   /// After the server saved new work details.
-  void updateWork({required String trade, required List<String> skills, required List<String> areas, required int years}) {
+  void updateWork({
+    required String trade,
+    required List<String> skills,
+    required List<String> areas,
+    required int years,
+  }) {
     final m = me;
     if (m == null) return;
     m
@@ -351,5 +401,4 @@ class SessionStore extends ChangeNotifier {
       ..years = years;
     notifyListeners();
   }
-
 }

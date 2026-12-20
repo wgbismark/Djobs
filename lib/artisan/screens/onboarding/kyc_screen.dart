@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -46,6 +48,12 @@ class _KycScreenState extends State<KycScreen> {
   /// The partner manager D-JOBS assigns for this spot (read-only); null = none yet.
   Json? _manager;
   bool _managerLoading = false, _managerChecked = false;
+  final _partnerCode = TextEditingController();
+  Json? _partner;
+  String? _partnerError, _confirmedPartnerCode;
+  bool _partnerChecking = false;
+  Timer? _partnerDebounce;
+  String _partnerCheckValue = '';
   static const _spotKey = 'artisan_signup_spot';
 
   static final _cardRe = RegExp(r'^GHA-\d{9}-\d$');
@@ -99,6 +107,168 @@ class _KycScreenState extends State<KycScreen> {
     });
     await const FlutterSecureStorage().write(key: _spotKey, value: '${at.latitude}|${at.longitude}|${label ?? ''}').catchError((Object _) {});
     _findManager(at);
+  }
+
+  String _partnerAlphanumeric(String value) =>
+      value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  void _partnerChanged(String value) {
+    _partnerDebounce?.cancel();
+    final normalized = _partnerAlphanumeric(value);
+    if (_confirmedPartnerCode != null &&
+        normalized != _partnerAlphanumeric(_confirmedPartnerCode!)) {
+      setState(() {
+        _confirmedPartnerCode = null;
+        _partner = null;
+      });
+    } else if (normalized.isEmpty) {
+      setState(() {
+        _confirmedPartnerCode = null;
+        _partner = null;
+        _partnerError = null;
+      });
+    }
+    if (normalized.length < 10 ||
+        normalized == _partnerCheckValue ||
+        _partnerChecking) {
+      return;
+    }
+    _partnerDebounce = Timer(const Duration(milliseconds: 450), () {
+      _checkPartnerCode(value);
+    });
+  }
+
+  Future<void> _checkPartnerCode(String value) async {
+    if (!mounted || widget.resubmission) return;
+    final normalized = _partnerAlphanumeric(value);
+    if (normalized.length < 10) return;
+    _partnerCheckValue = normalized;
+    setState(() {
+      _partnerChecking = true;
+      _partnerError = null;
+    });
+    try {
+      final response =
+          await context.read<DjobsApi>().checkPartnerCode(value.trim());
+      if (!mounted) return;
+      setState(() {
+        _partner = response['data'] is Map
+            ? Map<String, dynamic>.from(response['data'] as Map)
+            : null;
+        _confirmedPartnerCode = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _partner = null;
+        _partnerError =
+            e.fields['partner_code']?.firstOrNull ?? e.message;
+      });
+    } finally {
+      if (mounted) setState(() => _partnerChecking = false);
+    }
+  }
+
+  Widget _partnerCodeCard() {
+    return DjField(
+      label: 'Partner code',
+      helper:
+          'Optional. If you have one, enter it to choose your partner manager.',
+      bottom: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DjInput(
+            controller: _partnerCode,
+            hint: 'GA-AMA-0001-5',
+            prefixIcon: Symbols.badge_rounded,
+            mono: true,
+            textCapitalization: TextCapitalization.characters,
+            autofillHints: const [],
+            onChanged: _partnerChanged,
+            suffix: _partnerChecking
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : _confirmedPartnerCode != null
+                ? Icon(
+                    Symbols.check_circle_rounded,
+                    color: DJ.teal,
+                    fill: 1,
+                  )
+                : null,
+            error: _partnerError,
+          ),
+          if (_partner != null) ...[
+            const SizedBox(height: 10),
+            DjCard(
+              padding: const EdgeInsets.all(14),
+              border: DJ.teal,
+              borderWidth: 1.5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Is this your partner manager?',
+                    style: dj(14, weight: 800),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    (_partner?['business_name'] as String?)?.trim().isNotEmpty == true
+                        ? _partner!['business_name'] as String
+                        : (_partner?['name'] as String?) ?? 'Partner manager',
+                    style: dj(16, weight: 800, color: DJ.navy),
+                  ),
+                  if (_confirmedPartnerCode == null) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DjButton(
+                            'Yes',
+                            icon: Symbols.check_rounded,
+                            onPressed: () => setState(() {
+                              _confirmedPartnerCode =
+                                  _partnerCode.text.trim();
+                              _partnerError = null;
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: DjButton(
+                            'No',
+                            variant: BtnVariant.secondary,
+                            onPressed: () => setState(() {
+                              _partner = null;
+                              _confirmedPartnerCode = null;
+                              _partnerCode.clear();
+                              _partnerCheckValue = '';
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Confirmed · this partner manager will approve you',
+                        style: dj(12.5, weight: 700, color: DJ.teal),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _findManager(LatLng at) async {
@@ -221,6 +391,8 @@ class _KycScreenState extends State<KycScreen> {
 
   @override
   void dispose() {
+    _partnerDebounce?.cancel();
+    _partnerCode.dispose();
     _name.dispose();
     _card.dispose();
     _momo.dispose();
@@ -500,6 +672,8 @@ class _KycScreenState extends State<KycScreen> {
           'momo': {'network': _network!, 'number': GhanaPhone.digits(_momo.text)},
           'terms_version': me.termsVersion,
           'location': {'lat': position.latitude, 'lng': position.longitude, if (_spotLabel != null && _spotLabel!.isNotEmpty) 'address': _spotLabel},
+          if (_confirmedPartnerCode != null)
+            'partner_code': _confirmedPartnerCode,
         }, key: _submissionKey);
       }
 
@@ -657,9 +831,13 @@ class _KycScreenState extends State<KycScreen> {
                         ],
                       ),
                     ),
+                    _partnerCodeCard(),
                   ],
                   if (!widget.resubmission) _spotCard(),
-                  if (!widget.resubmission && (_managerLoading || _managerChecked)) _managerCard(),
+                  if (!widget.resubmission &&
+                      _confirmedPartnerCode == null &&
+                      (_managerLoading || _managerChecked))
+                    _managerCard(),
                   _documentCard(
                     'selfie',
                     Symbols.face_rounded,

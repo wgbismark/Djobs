@@ -433,6 +433,7 @@ void main() {
         'momo': {'network': 'mtn', 'number': '0241234567'},
         'terms_version': '2.2',
         'location': {'lat': 5.7, 'lng': -0.2},
+        'partner_code': 'GA-AMA-0001-5',
       }, key: 'artisan-register-key');
 
       final sent = jsonDecode(body!) as Json;
@@ -442,6 +443,7 @@ void main() {
       expect(sent['location'], {'lat': 5.7, 'lng': -0.2});
       expect(sent['device_id'], isNotEmpty);
       expect(sent['terms_version'], '2.2');
+      expect(sent['partner_code'], 'GA-AMA-0001-5');
     },
   );
 
@@ -470,6 +472,15 @@ void main() {
               'terms_version': '2.2',
             });
           }
+          if (r.url.path.endsWith('/artisans/partner-code')) {
+            return reply({
+              'data': {
+                'business_name': 'Darko Ventures',
+                'name': 'Yaw Darko',
+                'account_code': 'GA-AMA-0001-5',
+              },
+            });
+          }
           return reply({
             'artisan': {'id': 'artisan-uuid'},
           });
@@ -480,6 +491,7 @@ void main() {
     final options = ArtisanRegistrationOptions.fromJson(
       await api.getRegistrationOptions(),
     );
+    await api.checkPartnerCode('GA-AMA-0001-5');
     await api.resubmitKyc(['new-selfie-id'], key: 'resubmit-key');
 
     expect(options.districts.single.code, 'GA-ADN');
@@ -487,7 +499,50 @@ void main() {
     expect(options.termsVersion, '2.2');
     expect(requests, [
       ('GET', '/v1/artisans/registration-options', null),
+      ('POST', '/v1/artisans/partner-code', null),
       ('POST', '/v1/artisans/me/resubmit', 'resubmit-key'),
     ]);
+  });
+
+  test('artisan partner manager change uses the documented routes', () async {
+    final requests = <(String, String, Json?)>[];
+    final api = DjobsApi(
+      ApiClient(
+        store,
+        client: MockClient((r) async {
+          Json? body;
+          if (r.body.isNotEmpty) body = jsonDecode(r.body) as Json;
+          requests.add((r.method, r.url.path, body));
+          return reply({
+            'artisan': {
+              'id': 'artisan-uuid',
+              'partner_manager_change': {
+                'id': 'change-uuid',
+                'status': 'waiting',
+                'reason': 'I have moved to Tema',
+              },
+            },
+          }, r.method == 'POST' ? 201 : 200);
+        }),
+      ),
+    );
+
+    await api.requestPartnerManagerChange(
+      'GA-AMA-0001-5',
+      'I have moved to Tema',
+    );
+    await api.withdrawPartnerManagerChange('change-uuid');
+
+    expect(requests.length, 2);
+    expect(requests[0].$1, 'POST');
+    expect(requests[0].$2, '/v1/artisans/me/partner-manager-changes');
+    expect(requests[0].$3, {
+      'partner_code': 'GA-AMA-0001-5',
+      'reason': 'I have moved to Tema',
+    });
+    expect(
+      requests[1].$2,
+      '/v1/artisans/me/partner-manager-changes/change-uuid/withdraw',
+    );
   });
 }

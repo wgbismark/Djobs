@@ -7,7 +7,10 @@ import 'package:http/http.dart' as http;
 typedef Json = Map<String, dynamic>;
 
 /// Override with --dart-define=API_URL=...
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.domesticjobs.org/v1');
+const apiUrl = String.fromEnvironment(
+  'API_URL',
+  defaultValue: 'https://api.domesticjobs.org/v1',
+);
 
 /// Payments can go to another server while testing (e.g. staging, which approves every
 /// payment): --dart-define=PAY_API_URL=https://api-staging.domesticjobs.org/v1
@@ -23,10 +26,16 @@ class ApiException implements Exception {
 
   /// Field name to its messages, when [code] is VALIDATION_FAILED.
   final Map<String, List<String>> fields;
-  const ApiException(this.status, this.message, {this.code, this.fields = const {}});
+  const ApiException(
+    this.status,
+    this.message, {
+    this.code,
+    this.fields = const {},
+  });
 
   bool get offline => status == 0;
   bool get signedOut => status == 401;
+  String get detailForUi => message;
 
   factory ApiException.from(http.Response r) {
     try {
@@ -36,10 +45,18 @@ class ApiException implements Exception {
         r.statusCode,
         (j['detail'] ?? j['title'] ?? 'Something went wrong.') as String,
         code: j['code'] as String?,
-        fields: errors is Map ? {for (final e in errors.entries) '${e.key}': (e.value as List).map((m) => '$m').toList()} : const {},
+        fields: errors is Map
+            ? {
+                for (final e in errors.entries)
+                  '${e.key}': (e.value as List).map((m) => '$m').toList(),
+              }
+            : const {},
       );
     } catch (_) {
-      return ApiException(r.statusCode, 'Something went wrong. Please try again.');
+      return ApiException(
+        r.statusCode,
+        'Something went wrong. Please try again.',
+      );
     }
   }
 
@@ -58,7 +75,8 @@ class MemoryTokenStore implements TokenStore {
   @override
   Future<String?> read(String key) async => _m[key];
   @override
-  Future<void> write(String key, String? value) async => value == null ? _m.remove(key) : _m[key] = value;
+  Future<void> write(String key, String? value) async =>
+      value == null ? _m.remove(key) : _m[key] = value;
 }
 
 /// A file to upload.
@@ -70,9 +88,16 @@ class ApiFile {
 
 /// Talks to the D-JOBS API: sign-in, token refresh, errors and idempotency.
 class ApiClient {
-  ApiClient(this.store, {http.Client? client, this.base = apiUrl, String? tokensFor, this.owner})
-    : _http = client ?? http.Client(),
-      _scope = (tokensFor ?? base) == _prodUrl ? '' : '${Uri.parse(tokensFor ?? base).host}:';
+  ApiClient(
+    this.store, {
+    http.Client? client,
+    this.base = apiUrl,
+    String? tokensFor,
+    this.owner,
+  }) : _http = client ?? http.Client(),
+       _scope = (tokensFor ?? base) == _prodUrl
+           ? ''
+           : '${Uri.parse(tokensFor ?? base).host}:';
   final TokenStore store;
   final String base;
 
@@ -107,7 +132,8 @@ class ApiClient {
   Future<void> saveTokens(Json t) async {
     await store.write(_k('access'), t['access_token'] as String);
     final refresh = t['refresh_token'];
-    if (refresh is String && refresh.isNotEmpty) await store.write(_k('refresh'), refresh);
+    if (refresh is String && refresh.isNotEmpty)
+      await store.write(_k('refresh'), refresh);
   }
 
   Future<void> clearTokens() async {
@@ -115,18 +141,69 @@ class ApiClient {
     await store.write(_k('refresh'), null);
   }
 
-  Future<Json> get(String path, {Map<String, Object?> query = const {}, bool auth = true}) => _send('GET', path, query: query, auth: auth);
+  Future<Json> get(
+    String path, {
+    Map<String, Object?> query = const {},
+    bool auth = true,
+  }) => _send('GET', path, query: query, auth: auth);
 
-  Future<Json> post(String path, {Json? body, Map<String, String>? form, List<ApiFile> files = const [], String? key, bool auth = true}) =>
-      _send('POST', path, body: body, form: form, files: files, key: key, auth: auth);
+  Future<Json> post(
+    String path, {
+    Json? body,
+    Map<String, String>? form,
+    List<ApiFile> files = const [],
+    String? key,
+    bool auth = true,
+  }) => _send(
+    'POST',
+    path,
+    body: body,
+    form: form,
+    files: files,
+    key: key,
+    auth: auth,
+  );
 
-  Future<Json> put(String path, {Json? body, Map<String, String>? form, List<ApiFile> files = const [], String? key, bool auth = true}) =>
-      _send('PUT', path, body: body, form: form, files: files, key: key, auth: auth);
+  Future<Json> put(
+    String path, {
+    Json? body,
+    Map<String, String>? form,
+    List<ApiFile> files = const [],
+    String? key,
+    bool auth = true,
+  }) => _send(
+    'PUT',
+    path,
+    body: body,
+    form: form,
+    files: files,
+    key: key,
+    auth: auth,
+  );
 
-  Future<Json> patch(String path, {Json? body, Map<String, String>? form, List<ApiFile> files = const [], String? key, bool auth = true}) =>
-      _send('PATCH', path, body: body, form: form, files: files, key: key, auth: auth);
+  Future<Json> patch(
+    String path, {
+    Json? body,
+    Map<String, String>? form,
+    List<ApiFile> files = const [],
+    String? key,
+    bool auth = true,
+  }) => _send(
+    'PATCH',
+    path,
+    body: body,
+    form: form,
+    files: files,
+    key: key,
+    auth: auth,
+  );
 
-  Future<Json> delete(String path, {Json? body, String? key, bool auth = true}) => _send('DELETE', path, body: body, key: key, auth: auth);
+  Future<Json> delete(
+    String path, {
+    Json? body,
+    String? key,
+    bool auth = true,
+  }) => _send('DELETE', path, body: body, key: key, auth: auth);
 
   Future<Json> _send(
     String method,
@@ -139,13 +216,20 @@ class ApiClient {
     bool auth = true,
   }) async {
     Future<http.Response> once(String? token) async {
-      final q = {for (final e in query.entries) if (e.value != null) e.key: '${e.value}'};
-      final uri = Uri.parse('$base$path').replace(queryParameters: q.isEmpty ? null : q);
+      final q = {
+        for (final e in query.entries)
+          if (e.value != null) e.key: '${e.value}',
+      };
+      final uri = Uri.parse('$base$path')
+          .replace(queryParameters: q.isEmpty ? null : q);
       final http.BaseRequest req;
       if (form != null || files.isNotEmpty) {
         req = http.MultipartRequest(method, uri)
           ..fields.addAll(form ?? const {})
-          ..files.addAll([for (final f in files) http.MultipartFile.fromBytes(f.field, f.bytes, filename: f.name)]);
+          ..files.addAll([
+            for (final f in files)
+              http.MultipartFile.fromBytes(f.field, f.bytes, filename: f.name),
+          ]);
       } else {
         final r = http.Request(method, uri);
         if (body != null) {
@@ -158,17 +242,28 @@ class ApiClient {
       if (token != null) req.headers['Authorization'] = 'Bearer $token';
       if (key != null) req.headers['Idempotency-Key'] = key;
       try {
-        return await http.Response.fromStream(await _http.send(req).timeout(Duration(seconds: files.isEmpty ? 25 : 120)));
+        return await http.Response.fromStream(
+          await _http
+              .send(req)
+              .timeout(Duration(seconds: files.isEmpty ? 25 : 120)),
+        );
       } on TimeoutException {
-        throw const ApiException(0, 'That took too long. Check your internet and try again.');
+        throw const ApiException(
+          0,
+          'That took too long. Check your internet and try again.',
+        );
       } on http.ClientException {
-        throw const ApiException(0, 'You seem to be offline. Check your internet and try again.');
+        throw const ApiException(
+          0,
+          'You seem to be offline. Check your internet and try again.',
+        );
       }
     }
 
     final token = auth ? await store.read(_k('access')) : null;
     var r = await once(token);
-    if (r.statusCode == 401 && auth && await (owner ?? this)._refresh(token)) r = await once(await store.read(_k('access')));
+    if (r.statusCode == 401 && auth && await (owner ?? this)._refresh(token))
+      r = await once(await store.read(_k('access')));
     if (r.statusCode >= 400) throw ApiException.from(r);
     if (r.bodyBytes.isEmpty) return {};
     final j = jsonDecode(utf8.decode(r.bodyBytes));
@@ -179,7 +274,8 @@ class ApiClient {
   /// fail together share a single refresh.
   Future<bool> _refresh(String? failed) async {
     final now = await store.read(_k('access'));
-    if (now != null && now != failed) return true; // another call already did it
+    if (now != null && now != failed)
+      return true; // another call already did it
     return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
   }
 
@@ -187,7 +283,14 @@ class ApiClient {
     final refresh = await store.read(_k('refresh'));
     if (refresh == null) return false;
     try {
-      await saveTokens(await _send('POST', '/auth/refresh', body: {'refresh_token': refresh, 'device_id': await deviceId()}, auth: false));
+      await saveTokens(
+        await _send(
+          'POST',
+          '/auth/refresh',
+          body: {'refresh_token': refresh, 'device_id': await deviceId()},
+          auth: false,
+        ),
+      );
       return true;
     } on ApiException catch (e) {
       if (!e.signedOut) rethrow; // offline or server trouble: stay signed in
