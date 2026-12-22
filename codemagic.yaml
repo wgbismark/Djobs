@@ -21,6 +21,10 @@ workflows:
         script: flutter pub get
       - name: Add Maps key
         script: echo "MAPS_API_KEY=$MAPS_KEY" > ios/Flutter/Secrets.xcconfig
+      - name: Allow Swift package plugins
+        script: |
+          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
       - name: Build IPA
         script: |
           flutter build ipa --release \
