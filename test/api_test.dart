@@ -504,6 +504,127 @@ void main() {
     ]);
   });
 
+  test(
+    'profile photo upload, remove and withdraw use documented routes',
+    () async {
+      final requests = <(String, String, String?)>[];
+      final api = DjobsApi(
+        ApiClient(
+          store,
+          client: MockClient((r) async {
+            requests.add((r.method, r.url.path, r.headers['Content-Type']));
+            return reply({
+              'data': {
+                'photo_url': 'https://example.test/photo.jpg',
+                'photo_change': null,
+              },
+            }, r.method == 'DELETE' ? 200 : 201);
+          }),
+        ),
+      );
+
+      await api.uploadMyPhoto(const ApiFile('photo', 'profile.jpg', [1, 2, 3]));
+      await api.removeMyPhoto();
+      await api.withdrawMyPhotoChange();
+
+      expect(requests.map((r) => (r.$1, r.$2)).toList(), [
+        ('POST', '/v1/me/photo'),
+        ('DELETE', '/v1/me/photo'),
+        ('DELETE', '/v1/me/photo-change'),
+      ]);
+    },
+  );
+
+  test(
+    'face checks support camera and Amazon providers with session keys',
+    () async {
+      final paths = <(String, String)>[];
+      final requestBodies = <String, String>{};
+      final requestKeys = <String, String?>{};
+      final api = DjobsApi(
+        ApiClient(
+          store,
+          client: MockClient((r) async {
+            paths.add((r.method, r.url.path));
+            requestBodies[r.url.path + r.headers['content-type'].toString()] =
+                r.body;
+            requestKeys[r.url.path + r.headers['content-type'].toString()] =
+                r.headers['Idempotency-Key'];
+            return reply({
+              'required': true,
+              'needed_for': {'booking': true},
+              'state': 'none',
+              'tries_left': 3,
+            }, r.method == 'POST' ? 201 : 200);
+          }),
+        ),
+      );
+
+      await api.getFaceCheck();
+      await api.createFaceCheckSession(
+        purpose: 'booking',
+        key: 'face-session-key',
+        ghanaCardNo: 'GHA-123456789-0',
+      );
+      await api.submitFaceCheck(
+        purpose: 'booking',
+        key: 'camera-check-key',
+        selfie: const ApiFile('selfie', 'face.jpg', [1, 2, 3]),
+        ghanaCardNo: 'GHA-123456789-0',
+        fullName: 'Ama Mensah',
+      );
+      await api.submitFaceCheck(
+        purpose: 'registration',
+        key: 'amazon-check-key',
+        ghanaCardNo: 'GHA-123456789-0',
+        fullName: 'Ama Mensah',
+      );
+
+      expect(paths, [
+        ('GET', '/v1/me/face-check'),
+        ('POST', '/v1/me/face-check/session'),
+        ('POST', '/v1/me/face-check'),
+        ('POST', '/v1/me/face-check'),
+      ]);
+      final sessionContentType = requestBodies.keys.firstWhere(
+        (key) => key.startsWith('/v1/me/face-check/session'),
+      );
+      final sessionBody =
+          jsonDecode(requestBodies[sessionContentType]!) as Json;
+      expect(sessionBody, {
+        'purpose': 'booking',
+        'consent': '1',
+        'ghana_card_no': 'GHA-123456789-0',
+      });
+      expect(requestKeys[sessionContentType], 'face-session-key');
+
+      final cameraContentType = requestBodies.keys.firstWhere(
+        (key) =>
+            key.startsWith('/v1/me/face-check') &&
+            key.contains('multipart/form-data'),
+      );
+      expect(requestBodies[cameraContentType], contains('name="selfie"'));
+      expect(requestBodies[cameraContentType], contains('filename="face.jpg"'));
+      expect(
+        requestBodies[cameraContentType],
+        contains('name="ghana_card_no"'),
+      );
+      expect(requestBodies[cameraContentType], contains('name="full_name"'));
+      expect(requestKeys[cameraContentType], 'camera-check-key');
+
+      final amazonContentType = requestBodies.keys.firstWhere(
+        (key) =>
+            key.startsWith('/v1/me/face-checkapplication/json') &&
+            key.contains('application/json'),
+      );
+      expect(jsonDecode(requestBodies[amazonContentType]!), {
+        'purpose': 'registration',
+        'consent': '1',
+      });
+      expect(requestKeys[amazonContentType], 'amazon-check-key');
+    },
+  );
+
   test('artisan partner manager change uses the documented routes', () async {
     final requests = <(String, String, Json?)>[];
     final api = DjobsApi(

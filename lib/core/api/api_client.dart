@@ -22,6 +22,7 @@ const _prodUrl = 'https://api.domesticjobs.org/v1';
 class ApiException implements Exception {
   final int status;
   final String? code;
+  final String? purpose;
   final String message;
 
   /// Field name to its messages, when [code] is VALIDATION_FAILED.
@@ -30,6 +31,7 @@ class ApiException implements Exception {
     this.status,
     this.message, {
     this.code,
+    this.purpose,
     this.fields = const {},
   });
 
@@ -45,6 +47,7 @@ class ApiException implements Exception {
         r.statusCode,
         (j['detail'] ?? j['title'] ?? 'Something went wrong.') as String,
         code: j['code'] as String?,
+        purpose: j['purpose'] as String?,
         fields: errors is Map
             ? {
                 for (final e in errors.entries)

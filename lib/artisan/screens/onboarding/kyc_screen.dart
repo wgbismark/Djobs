@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,14 +10,13 @@ import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/ghana_phone.dart';
 import 'package:djobs/core/maps/maps.dart';
-import 'package:djobs/core/maps/geo.dart';
 import 'package:djobs/core/data/models.dart' show Address;
 import 'package:djobs/customer/screens/onboarding/add_address_screen.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
 import 'package:djobs/artisan/screens/onboarding/profile_setup_screen.dart';
+import 'package:djobs/artisan/screens/onboarding/partner_code_screen.dart';
 import 'package:djobs/core/widgets/ui.dart';
 
 class KycScreen extends StatefulWidget {
@@ -48,42 +45,51 @@ class _KycScreenState extends State<KycScreen> {
   /// The partner manager D-JOBS assigns for this spot (read-only); null = none yet.
   Json? _manager;
   bool _managerLoading = false, _managerChecked = false;
-  final _partnerCode = TextEditingController();
-  Json? _partner;
-  String? _partnerError, _confirmedPartnerCode;
-  bool _partnerChecking = false;
-  Timer? _partnerDebounce;
-  String _partnerCheckValue = '';
+  String? _confirmedPartnerCode;
   static const _spotKey = 'artisan_signup_spot';
 
   static final _cardRe = RegExp(r'^GHA-\d{9}-\d$');
   bool get _cardOk => _cardRe.hasMatch(_card.text.trim().toUpperCase());
   int _count(String kind) =>
       _documents.where((document) => document.kind == kind).length;
-  bool get _evidenceOk =>
-      _count('certificate') > 0 || _count('proof_of_work') >= 2;
-  bool get _canSubmit {
+  List<String> get _missingRequirements {
     final me = context.read<SessionStore>().me;
-    if (_busy || _uploading.isNotEmpty || me == null) return false;
-    if (widget.resubmission) return _documents.isNotEmpty;
-    return _cardOk &&
-        _name.text.trim().split(RegExp(r'\s+')).where((w) => w.length >= 2).length >= 2 &&
-        _spot != null &&
-        GhanaPhone.valid(_momo.text) &&
-        _network != null &&
-        (me.districtCode.isNotEmpty || me.regionCode.isNotEmpty) &&
-        me.tradeCode.isNotEmpty &&
-        me.termsVersion.isNotEmpty &&
-        _documents.any((document) => document.kind == 'selfie') &&
-        _evidenceOk;
+    if (me == null) return ['Account details are still loading'];
+    return artisanRegistrationMissingRequirements(
+      resubmission: widget.resubmission,
+      fullNameValid:
+          _name.text
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((w) => w.length >= 2)
+              .length >=
+          2,
+      ghanaCardValid: _cardOk,
+      hasLocation: _spot != null,
+      hasMobileMoneyNetwork: _network != null,
+      validMobileMoneyNumber: GhanaPhone.valid(_momo.text),
+      hasRegionOrDistrict:
+          me.districtCode.isNotEmpty || me.regionCode.isNotEmpty,
+      hasTrade: me.tradeCode.isNotEmpty,
+      acceptedTerms: me.termsVersion.isNotEmpty,
+      hasSelfie: _documents.any((document) => document.kind == 'selfie'),
+      workPhotoCount: _count('proof_of_work'),
+      hasCertificate: _count('certificate') > 0,
+      resubmittedDocumentCount: _documents.length,
+    );
   }
+
+  bool get _canSubmit =>
+      !_busy && _uploading.isEmpty && _missingRequirements.isEmpty;
 
   @override
   void initState() {
     super.initState();
     final me = context.read<SessionStore>().me!;
     _name = TextEditingController(text: me.name);
-    _card = TextEditingController(text: GhanaCardFormatter.format(me.ghanaCard));
+    _card = TextEditingController(
+      text: GhanaCardFormatter.format(me.ghanaCard),
+    );
     _momo = TextEditingController(text: GhanaPhone.format(me.phone));
     // A spot chosen earlier (e.g. before going back to step 1) is kept.
     const FlutterSecureStorage().read(key: _spotKey).then((v) {
@@ -105,179 +111,27 @@ class _KycScreenState extends State<KycScreen> {
       _spotLabel = label;
       _error = null;
     });
-    await const FlutterSecureStorage().write(key: _spotKey, value: '${at.latitude}|${at.longitude}|${label ?? ''}').catchError((Object _) {});
+    await const FlutterSecureStorage()
+        .write(
+          key: _spotKey,
+          value: '${at.latitude}|${at.longitude}|${label ?? ''}',
+        )
+        .catchError((Object _) {});
     _findManager(at);
-  }
-
-  String _partnerAlphanumeric(String value) =>
-      value.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-
-  void _partnerChanged(String value) {
-    _partnerDebounce?.cancel();
-    final normalized = _partnerAlphanumeric(value);
-    if (_confirmedPartnerCode != null &&
-        normalized != _partnerAlphanumeric(_confirmedPartnerCode!)) {
-      setState(() {
-        _confirmedPartnerCode = null;
-        _partner = null;
-      });
-    } else if (normalized.isEmpty) {
-      setState(() {
-        _confirmedPartnerCode = null;
-        _partner = null;
-        _partnerError = null;
-      });
-    }
-    if (normalized.length < 10 ||
-        normalized == _partnerCheckValue ||
-        _partnerChecking) {
-      return;
-    }
-    _partnerDebounce = Timer(const Duration(milliseconds: 450), () {
-      _checkPartnerCode(value);
-    });
-  }
-
-  Future<void> _checkPartnerCode(String value) async {
-    if (!mounted || widget.resubmission) return;
-    final normalized = _partnerAlphanumeric(value);
-    if (normalized.length < 10) return;
-    _partnerCheckValue = normalized;
-    setState(() {
-      _partnerChecking = true;
-      _partnerError = null;
-    });
-    try {
-      final response =
-          await context.read<DjobsApi>().checkPartnerCode(value.trim());
-      if (!mounted) return;
-      setState(() {
-        _partner = response['data'] is Map
-            ? Map<String, dynamic>.from(response['data'] as Map)
-            : null;
-        _confirmedPartnerCode = null;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _partner = null;
-        _partnerError =
-            e.fields['partner_code']?.firstOrNull ?? e.message;
-      });
-    } finally {
-      if (mounted) setState(() => _partnerChecking = false);
-    }
-  }
-
-  Widget _partnerCodeCard() {
-    return DjField(
-      label: 'Partner code',
-      helper:
-          'Optional. If you have one, enter it to choose your partner manager.',
-      bottom: 16,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DjInput(
-            controller: _partnerCode,
-            hint: 'GA-AMA-0001-5',
-            prefixIcon: Symbols.badge_rounded,
-            mono: true,
-            textCapitalization: TextCapitalization.characters,
-            autofillHints: const [],
-            onChanged: _partnerChanged,
-            suffix: _partnerChecking
-                ? const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                : _confirmedPartnerCode != null
-                ? Icon(
-                    Symbols.check_circle_rounded,
-                    color: DJ.teal,
-                    fill: 1,
-                  )
-                : null,
-            error: _partnerError,
-          ),
-          if (_partner != null) ...[
-            const SizedBox(height: 10),
-            DjCard(
-              padding: const EdgeInsets.all(14),
-              border: DJ.teal,
-              borderWidth: 1.5,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Is this your partner manager?',
-                    style: dj(14, weight: 800),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    (_partner?['business_name'] as String?)?.trim().isNotEmpty == true
-                        ? _partner!['business_name'] as String
-                        : (_partner?['name'] as String?) ?? 'Partner manager',
-                    style: dj(16, weight: 800, color: DJ.navy),
-                  ),
-                  if (_confirmedPartnerCode == null) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DjButton(
-                            'Yes',
-                            icon: Symbols.check_rounded,
-                            onPressed: () => setState(() {
-                              _confirmedPartnerCode =
-                                  _partnerCode.text.trim();
-                              _partnerError = null;
-                            }),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DjButton(
-                            'No',
-                            variant: BtnVariant.secondary,
-                            onPressed: () => setState(() {
-                              _partner = null;
-                              _confirmedPartnerCode = null;
-                              _partnerCode.clear();
-                              _partnerCheckValue = '';
-                            }),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        'Confirmed · this partner manager will approve you',
-                        style: dj(12.5, weight: 700, color: DJ.teal),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
   }
 
   Future<void> _findManager(LatLng at) async {
     setState(() => _managerLoading = true);
     try {
-      final r = await context.read<DjobsApi>().closestPartnerManager(at.latitude, at.longitude);
+      final r = await context.read<DjobsApi>().closestPartnerManager(
+        at.latitude,
+        at.longitude,
+      );
       if (!mounted) return;
       setState(() {
-        _manager = r['data'] is Map ? Map<String, dynamic>.from(r['data'] as Map) : null;
+        _manager = r['data'] is Map
+            ? Map<String, dynamic>.from(r['data'] as Map)
+            : null;
         _managerChecked = true;
       });
     } on ApiException {
@@ -290,7 +144,11 @@ class _KycScreenState extends State<KycScreen> {
   Widget _managerCard() {
     final m = _manager;
     String text(Object? v) => v is Map ? '${v['name'] ?? ''}' : '${v ?? ''}';
-    final sub = [text(m?['phone']), text(m?['region']), text(m?['district'])].where((s) => s.isNotEmpty && s != 'null').join(' · ');
+    final sub = [
+      text(m?['phone']),
+      text(m?['region']),
+      text(m?['district']),
+    ].where((s) => s.isNotEmpty && s != 'null').join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: DjCard(
@@ -300,18 +158,44 @@ class _KycScreenState extends State<KycScreen> {
             Container(
               width: 42,
               height: 42,
-              decoration: BoxDecoration(color: DJ.accentSoft, shape: BoxShape.circle),
-              child: _managerLoading ? const Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Symbols.support_agent_rounded, color: DJ.accent, fill: 1),
+              decoration: BoxDecoration(
+                color: DJ.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: _managerLoading
+                  ? const Padding(
+                      padding: EdgeInsets.all(11),
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      Symbols.support_agent_rounded,
+                      color: DJ.accent,
+                      fill: 1,
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Your partner manager', style: dj(12, color: DJ.mute, weight: 650)),
-                  Text(_managerLoading ? 'Finding the one near you…' : (m == null ? 'Not assigned yet' : text(m['name']).isEmpty ? 'Assigned' : text(m['name'])), style: dj(15, weight: 800)),
                   Text(
-                    m == null ? 'D-JOBS assigns one near you soon. They approve your account.' : '${sub.isEmpty ? '' : '$sub\n'}They approve your account. Assigned by D-JOBS.',
+                    'Your partner manager',
+                    style: dj(12, color: DJ.mute, weight: 650),
+                  ),
+                  Text(
+                    _managerLoading
+                        ? 'Finding the one near you…'
+                        : (m == null
+                              ? 'Not assigned yet'
+                              : text(m['name']).isEmpty
+                              ? 'Assigned'
+                              : text(m['name'])),
+                    style: dj(15, weight: 800),
+                  ),
+                  Text(
+                    m == null
+                        ? 'D-JOBS assigns one near you soon. They approve your account.'
+                        : '${sub.isEmpty ? '' : '$sub\n'}They approve your account. Assigned by D-JOBS.',
                     style: dj(12.5, color: DJ.mute, height: 1.35),
                   ),
                 ],
@@ -335,13 +219,24 @@ class _KycScreenState extends State<KycScreen> {
     final s = await Geo.reverse(at).catchError((Object _) => null);
     if (!mounted) return;
     setState(() => _locating = false);
-    await _keepSpot(at, s == null ? null : [s.line, s.area].where((x) => x.isNotEmpty).join(', '));
+    await _keepSpot(
+      at,
+      s == null ? null : [s.line, s.area].where((x) => x.isNotEmpty).join(', '),
+    );
   }
 
   Future<void> _pickOnMap() async {
-    final a = await Navigator.of(context).push<Address>(MaterialPageRoute(builder: (_) => AddAddressScreen(pickOnly: true, title: 'Where are you based?')));
+    final a = await Navigator.of(context).push<Address>(
+      MaterialPageRoute(
+        builder: (_) =>
+            AddAddressScreen(pickOnly: true, title: 'Where are you based?'),
+      ),
+    );
     if (a == null || a.lat == null || a.lng == null || !mounted) return;
-    await _keepSpot(LatLng(a.lat!, a.lng!), [a.line, a.area].where((x) => x.isNotEmpty).join(', '));
+    await _keepSpot(
+      LatLng(a.lat!, a.lng!),
+      [a.line, a.area].where((x) => x.isNotEmpty).join(', '),
+    );
   }
 
   Widget _spotCard() {
@@ -355,13 +250,30 @@ class _KycScreenState extends State<KycScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (at != null) ...[
-              SpotMap(key: ValueKey(at), at: at, height: 130, title: _spotLabel ?? 'Your base'),
+              SpotMap(
+                key: ValueKey(at),
+                at: at,
+                height: 130,
+                title: _spotLabel ?? 'Your base',
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(Symbols.check_circle_rounded, size: 18, fill: 1, color: DJ.green),
+                  Icon(
+                    Symbols.check_circle_rounded,
+                    size: 18,
+                    fill: 1,
+                    color: DJ.green,
+                  ),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(_spotLabel ?? 'Location saved', maxLines: 2, overflow: TextOverflow.ellipsis, style: dj(13.5, weight: 650))),
+                  Expanded(
+                    child: Text(
+                      _spotLabel ?? 'Location saved',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: dj(13.5, weight: 650),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -370,7 +282,9 @@ class _KycScreenState extends State<KycScreen> {
               children: [
                 Expanded(
                   child: DjButton(
-                    _locating ? 'Finding you…' : (at == null ? 'Use my location' : 'Update'),
+                    _locating
+                        ? 'Finding you…'
+                        : (at == null ? 'Use my location' : 'Update'),
                     loading: _locating,
                     height: 44,
                     icon: Symbols.my_location_rounded,
@@ -379,7 +293,13 @@ class _KycScreenState extends State<KycScreen> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: DjButton('Pick on map', variant: BtnVariant.secondary, height: 44, icon: Symbols.map_rounded, onPressed: _locating || _busy ? null : _pickOnMap),
+                  child: DjButton(
+                    'Pick on map',
+                    variant: BtnVariant.secondary,
+                    height: 44,
+                    icon: Symbols.map_rounded,
+                    onPressed: _locating || _busy ? null : _pickOnMap,
+                  ),
                 ),
               ],
             ),
@@ -391,8 +311,6 @@ class _KycScreenState extends State<KycScreen> {
 
   @override
   void dispose() {
-    _partnerDebounce?.cancel();
-    _partnerCode.dispose();
     _name.dispose();
     _card.dispose();
     _momo.dispose();
@@ -601,7 +519,11 @@ class _KycScreenState extends State<KycScreen> {
           children: [
             Icon(Symbols.location_off_rounded, size: 40, color: DJ.gold),
             const SizedBox(height: 10),
-            Text(gpsOff ? 'Turn on location' : 'Allow location for D-JOBS', textAlign: TextAlign.center, style: djDisplay(22)),
+            Text(
+              gpsOff ? 'Turn on location' : 'Allow location for D-JOBS',
+              textAlign: TextAlign.center,
+              style: djDisplay(22),
+            ),
             const SizedBox(height: 8),
             Text(
               gpsOff
@@ -616,21 +538,42 @@ class _KycScreenState extends State<KycScreen> {
               icon: Symbols.settings_rounded,
               onPressed: () {
                 Navigator.pop(ctx);
-                gpsOff ? Geolocator.openLocationSettings() : Geolocator.openAppSettings();
+                gpsOff
+                    ? Geolocator.openLocationSettings()
+                    : Geolocator.openAppSettings();
               },
             ),
             const SizedBox(height: 8),
-            DjButton('Pick my location on the map instead', variant: BtnVariant.secondary, icon: Symbols.map_rounded, onPressed: () {
-              Navigator.pop(ctx);
-              _pickOnMap();
-            }),
+            DjButton(
+              'Pick my location on the map instead',
+              variant: BtnVariant.secondary,
+              icon: Symbols.map_rounded,
+              onPressed: () {
+                Navigator.pop(ctx);
+                _pickOnMap();
+              },
+            ),
             const SizedBox(height: 6),
-            DjButton('Not now', variant: BtnVariant.ghost, onPressed: () => Navigator.pop(ctx)),
+            DjButton(
+              'Not now',
+              variant: BtnVariant.ghost,
+              onPressed: () => Navigator.pop(ctx),
+            ),
           ],
         ),
       );
       return null;
     }
+  }
+
+  Future<void> _continueToPartnerCode() async {
+    if (!_canSubmit) return;
+    final choice = await Navigator.of(context).push<PartnerCodeChoice>(
+      MaterialPageRoute(builder: (_) => const PartnerCodeScreen()),
+    );
+    if (!mounted || choice == null) return;
+    setState(() => _confirmedPartnerCode = choice.partnerCode);
+    await _submit();
   }
 
   Future<void> _submit() async {
@@ -669,9 +612,17 @@ class _KycScreenState extends State<KycScreen> {
           'years_experience': me.years,
           'ghana_card_no': _card.text.trim().toUpperCase(),
           'documents': _documents.map((document) => document.id).toList(),
-          'momo': {'network': _network!, 'number': GhanaPhone.digits(_momo.text)},
+          'momo': {
+            'network': _network!,
+            'number': GhanaPhone.digits(_momo.text),
+          },
           'terms_version': me.termsVersion,
-          'location': {'lat': position.latitude, 'lng': position.longitude, if (_spotLabel != null && _spotLabel!.isNotEmpty) 'address': _spotLabel},
+          'location': {
+            'lat': position.latitude,
+            'lng': position.longitude,
+            if (_spotLabel != null && _spotLabel!.isNotEmpty)
+              'address': _spotLabel,
+          },
           if (_confirmedPartnerCode != null)
             'partner_code': _confirmedPartnerCode,
         }, key: _submissionKey);
@@ -688,7 +639,10 @@ class _KycScreenState extends State<KycScreen> {
         ghanaCard: widget.resubmission ? null : _card.text.trim().toUpperCase(),
       );
       _submissionKey = null;
-      if (!widget.resubmission) const FlutterSecureStorage().delete(key: _spotKey).catchError((Object _) {});
+      if (!widget.resubmission)
+        const FlutterSecureStorage()
+            .delete(key: _spotKey)
+            .catchError((Object _) {});
       if (widget.resubmission && mounted) {
         Navigator.pop(context);
       }
@@ -729,13 +683,15 @@ class _KycScreenState extends State<KycScreen> {
               title: widget.resubmission
                   ? 'Update your documents'
                   : 'Verify your identity',
-              sub: widget.resubmission ? 'Requested by D-JOBS' : 'Step 2 of 2',
+              sub: widget.resubmission ? 'Requested by D-JOBS' : 'Step 2 of 3',
               // Back to step 1 (or out of the resubmission), keeping what was filled in.
               onBack: _busy
                   ? null
                   : () => widget.resubmission
                         ? Navigator.pop(context)
-                        : context.read<SessionStore>().backToProfile(ghanaCard: _card.text.trim()),
+                        : context.read<SessionStore>().backToProfile(
+                            ghanaCard: _card.text.trim(),
+                          ),
             ),
             const OnboardingProgress(step: 2),
             Expanded(
@@ -831,7 +787,6 @@ class _KycScreenState extends State<KycScreen> {
                         ],
                       ),
                     ),
-                    _partnerCodeCard(),
                   ],
                   if (!widget.resubmission) _spotCard(),
                   if (!widget.resubmission &&
@@ -879,12 +834,30 @@ class _KycScreenState extends State<KycScreen> {
               ),
             ),
             FooterBar(
-              child: DjButton(
-                widget.resubmission
-                    ? 'Send updated documents'
-                    : 'Submit for review',
-                loading: _busy,
-                onPressed: _canSubmit ? _submit : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!_canSubmit && !_busy) ...[
+                    RegistrationContinueHint(
+                      message: _uploading.isNotEmpty
+                          ? 'Wait for document uploads to finish.'
+                          : _missingRequirements.take(2).join(' · ') +
+                                (_missingRequirements.length > 2
+                                    ? ' · +${_missingRequirements.length - 2} more'
+                                    : ''),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  DjButton(
+                    widget.resubmission ? 'Send updated documents' : 'Continue',
+                    loading: _busy,
+                    onPressed: _canSubmit
+                        ? (widget.resubmission
+                              ? _submit
+                              : _continueToPartnerCode)
+                        : null,
+                  ),
+                ],
               ),
             ),
           ],
@@ -892,6 +865,41 @@ class _KycScreenState extends State<KycScreen> {
       ),
     );
   }
+}
+
+List<String> artisanRegistrationMissingRequirements({
+  required bool resubmission,
+  required bool fullNameValid,
+  required bool ghanaCardValid,
+  required bool hasLocation,
+  required bool hasMobileMoneyNetwork,
+  required bool validMobileMoneyNumber,
+  required bool hasRegionOrDistrict,
+  required bool hasTrade,
+  required bool acceptedTerms,
+  required bool hasSelfie,
+  required int workPhotoCount,
+  required bool hasCertificate,
+  required int resubmittedDocumentCount,
+}) {
+  if (resubmission) {
+    return resubmittedDocumentCount > 0
+        ? const []
+        : ['Upload at least one requested document'];
+  }
+  return [
+    if (!fullNameValid) 'Enter your full name as on your Ghana Card',
+    if (!ghanaCardValid) 'Enter a valid Ghana Card number',
+    if (!hasLocation) 'Choose where you are based',
+    if (!hasMobileMoneyNetwork) 'Choose your MoMo network',
+    if (!validMobileMoneyNumber) 'Enter a valid MoMo number',
+    if (!hasRegionOrDistrict) 'Choose your region or district',
+    if (!hasTrade) 'Choose a trade',
+    if (!acceptedTerms) 'Accept the artisan terms',
+    if (!hasSelfie) 'Upload your selfie',
+    if (!hasCertificate && workPhotoCount < 2)
+      'Upload 2 work photos or a certificate',
+  ];
 }
 
 class _UploadedDocument {
@@ -910,13 +918,19 @@ class GhanaCardFormatter extends TextInputFormatter {
   }
 
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
     var text = format(newValue.text);
     // Deleting the dash before the last digit removes that digit too.
     if (newValue.text.length < oldValue.text.length && text == oldValue.text) {
       final d = oldValue.text.replaceAll(RegExp(r'\D'), '');
       text = format(d.isEmpty ? '' : d.substring(0, d.length - 1));
     }
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 }

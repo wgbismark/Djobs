@@ -40,13 +40,26 @@ class _TapState extends State<Tap> {
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
         duration: Duration(milliseconds: 100),
-        child: MouseRegion(cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer, child: widget.child),
+        child: MouseRegion(
+          cursor: widget.onTap != null
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          child: widget.child,
+        ),
       ),
     );
   }
 }
 
-enum BtnVariant { primary, gold, light, secondary, secondaryDark, ghost, danger }
+enum BtnVariant {
+  primary,
+  gold,
+  light,
+  secondary,
+  secondaryDark,
+  ghost,
+  danger,
+}
 
 class DjButton extends StatefulWidget {
   DjButton(
@@ -81,22 +94,46 @@ class _DjButtonState extends State<DjButton> {
     final v = widget.variant;
     final enabled = widget.onPressed != null && !widget.loading;
 
-    final (Color bg, Color fg, List<BoxShadow>? shadow, Color? border) = switch (v) {
+    final (
+      Color bg,
+      Color fg,
+      List<BoxShadow>? shadow,
+      Color? border,
+    ) = switch (v) {
       BtnVariant.primary => (
         DJ.accent,
         Colors.white,
-        [BoxShadow(color: DJ.accent.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 8), spreadRadius: -6)],
+        [
+          BoxShadow(
+            color: DJ.accent.withValues(alpha: .28),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+            spreadRadius: -6,
+          ),
+        ],
         null,
       ),
       BtnVariant.gold => (
         DJ.gold,
         DJ.ink,
-        [BoxShadow(color: DJ.gold.withValues(alpha: .35), blurRadius: 16, offset: const Offset(0, 8), spreadRadius: -6)],
+        [
+          BoxShadow(
+            color: DJ.gold.withValues(alpha: .35),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+            spreadRadius: -6,
+          ),
+        ],
         null,
       ),
       BtnVariant.light => (Colors.white, DJ.brandNavy, null, null),
       BtnVariant.secondary => (DJ.accentSoft, DJ.accent, null, null),
-      BtnVariant.secondaryDark => (Colors.white.withValues(alpha: .12), DJ.cream, null, Colors.white.withValues(alpha: .18)),
+      BtnVariant.secondaryDark => (
+        Colors.white.withValues(alpha: .12),
+        DJ.cream,
+        null,
+        Colors.white.withValues(alpha: .18),
+      ),
       BtnVariant.ghost => (Colors.transparent, DJ.accent, null, null),
       BtnVariant.danger => (DJ.redSoft, DJ.red, null, null),
     };
@@ -133,20 +170,39 @@ class _DjButtonState extends State<DjButton> {
                 boxShadow: enabled ? shadow : null,
               ),
               child: Row(
-                mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: widget.expand
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (widget.loading)
                     Spinner(size: 20, color: fg)
                   else ...[
-                    if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 10)],
-                    if (widget.icon != null) ...[Icon(widget.icon, size: small ? 17 : 19, color: fg, weight: 600, fill: 1), const SizedBox(width: 8)],
+                    if (widget.leading != null) ...[
+                      widget.leading!,
+                      const SizedBox(width: 10),
+                    ],
+                    if (widget.icon != null) ...[
+                      Icon(
+                        widget.icon,
+                        size: small ? 17 : 19,
+                        color: fg,
+                        weight: 600,
+                        fill: 1,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Flexible(
                       child: Text(
                         widget.label,
                         overflow: TextOverflow.ellipsis,
                         maxLines: 1,
-                        style: dj(small ? 14.5 : 16.5, weight: 650, color: fg, spacing: -.01),
+                        style: dj(
+                          small ? 14.5 : 16.5,
+                          weight: 650,
+                          color: fg,
+                          spacing: -.01,
+                        ),
                       ),
                     ),
                   ],
@@ -162,7 +218,13 @@ class _DjButtonState extends State<DjButton> {
 
 /// Round neumorphic icon button (raised; looks pressed-in while held).
 class SoftIconButton extends StatefulWidget {
-  const SoftIconButton(this.icon, {super.key, this.onTap, this.size = 46, this.color});
+  const SoftIconButton(
+    this.icon, {
+    super.key,
+    this.onTap,
+    this.size = 46,
+    this.color,
+  });
   final IconData icon;
   final VoidCallback? onTap;
   final double size;
@@ -189,8 +251,19 @@ class _SoftIconButtonState extends State<SoftIconButton> {
         duration: const Duration(milliseconds: 120),
         width: widget.size,
         height: widget.size,
-        decoration: _down ? DJ.well(radius: widget.size / 2) : BoxDecoration(color: DJ.white, shape: BoxShape.circle, boxShadow: DJ.liftSm()),
-        child: Icon(widget.icon, size: widget.size * .46, color: widget.color ?? DJ.navy, weight: 600),
+        decoration: _down
+            ? DJ.well(radius: widget.size / 2)
+            : BoxDecoration(
+                color: DJ.white,
+                shape: BoxShape.circle,
+                boxShadow: DJ.liftSm(),
+              ),
+        child: Icon(
+          widget.icon,
+          size: widget.size * .46,
+          color: widget.color ?? DJ.navy,
+          weight: 600,
+        ),
       ),
     );
   }
@@ -224,7 +297,9 @@ class DjCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: border == Colors.transparent ? null : (border == null ? DJ.lift() : DJ.hairline(border, borderWidth)),
+        boxShadow: border == Colors.transparent
+            ? null
+            : (border == null ? DJ.lift() : DJ.hairline(border, borderWidth)),
       ),
       child: child,
     );
@@ -249,14 +324,35 @@ class DjChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? DJ.accent : DJ.white,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: active ? [BoxShadow(color: DJ.accent.withValues(alpha: .3), blurRadius: 12, offset: const Offset(0, 5), spreadRadius: -4)] : DJ.liftSm(),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: DJ.accent.withValues(alpha: .3),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                    spreadRadius: -4,
+                  ),
+                ]
+              : DJ.liftSm(),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 18, color: active ? Colors.white : DJ.navy), SizedBox(width: 6)],
+            if (icon != null) ...[
+              Icon(icon, size: 18, color: active ? Colors.white : DJ.navy),
+              SizedBox(width: 6),
+            ],
             Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: dj(14, weight: 600, color: active ? Colors.white : DJ.navy)),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: dj(
+                  14,
+                  weight: 600,
+                  color: active ? Colors.white : DJ.navy,
+                ),
+              ),
             ),
           ],
         ),
@@ -274,13 +370,29 @@ class VerifiedPill extends StatelessWidget {
     return Container(
       height: 22,
       padding: EdgeInsets.fromLTRB(5, 0, 8, 0),
-      decoration: BoxDecoration(color: dark ? DJ.gold.withValues(alpha: .18) : DJ.goldSoft, borderRadius: BorderRadius.circular(11)),
+      decoration: BoxDecoration(
+        color: dark ? DJ.gold.withValues(alpha: .18) : DJ.goldSoft,
+        borderRadius: BorderRadius.circular(11),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Symbols.verified_rounded, size: 15, fill: 1, color: dark ? DJ.gold : Color(0xFFB07A12)),
+          Icon(
+            Symbols.verified_rounded,
+            size: 15,
+            fill: 1,
+            color: dark ? DJ.gold : Color(0xFFB07A12),
+          ),
           SizedBox(width: 3),
-          Text(label, style: dj(11.5, weight: 700, color: dark ? DJ.gold : DJ.goldInk, spacing: .02)),
+          Text(
+            label,
+            style: dj(
+              11.5,
+              weight: 700,
+              color: dark ? DJ.gold : DJ.goldInk,
+              spacing: .02,
+            ),
+          ),
         ],
       ),
     );
@@ -304,7 +416,10 @@ class Pill extends StatelessWidget {
     };
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Text(label, style: dj(11, weight: 750, color: fg, spacing: .03)),
     );
   }
@@ -312,12 +427,21 @@ class Pill extends StatelessWidget {
 
 /// Person avatar: photo from `assets/images/people/{id}.jpg`, else initials on tone.
 class PersonAvatar extends StatelessWidget {
-  PersonAvatar({super.key, required this.id, required this.initials, Color? tone, this.size = 48, this.ring = false, this.square = false})
-    : tone = tone ?? DJ.teal;
+  PersonAvatar({
+    super.key,
+    required this.id,
+    required this.initials,
+    Color? tone,
+    this.size = 48,
+    this.ring = false,
+    this.square = false,
+    this.photoUrl,
+  }) : tone = tone ?? DJ.teal;
   final String id, initials;
   final Color tone;
   final double size;
   final bool ring, square;
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -325,20 +449,37 @@ class PersonAvatar extends StatelessWidget {
     final fallback = Container(
       color: tone,
       alignment: Alignment.center,
-      child: Text(initials, style: dj(size * .36, weight: 750, color: DJ.paper)),
+      child: Text(
+        initials,
+        style: dj(size * .36, weight: 750, color: DJ.paper),
+      ),
     );
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: ring ? [BoxShadow(color: DJ.paper, spreadRadius: 3), BoxShadow(color: DJ.gold, spreadRadius: 5)] : null,
+        boxShadow: ring
+            ? [
+                BoxShadow(color: DJ.paper, spreadRadius: 3),
+                BoxShadow(color: DJ.gold, spreadRadius: 5),
+              ]
+            : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: livePhotos[id] != null
-            ? Image.network(livePhotos[id]!, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, _, _) => fallback)
-            : SmartImage(Img.person(id), fallback: fallback, alignment: Alignment.topCenter),
+        child: (photoUrl ?? livePhotos[id]) != null
+            ? Image.network(
+                (photoUrl ?? livePhotos[id])!,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : SmartImage(
+                Img.person(id),
+                fallback: fallback,
+                alignment: Alignment.topCenter,
+              ),
       ),
     );
   }
@@ -356,13 +497,16 @@ class Stars extends StatelessWidget {
       children: [
         for (var i = 1; i <= 5; i++)
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: onChanged != null ? 3 : .5),
+            padding: EdgeInsets.symmetric(
+              horizontal: onChanged != null ? 3 : .5,
+            ),
             child: Tap(
               onTap: onChanged == null ? null : () => onChanged!(i),
               scale: .85,
               child: AnimatedSwitcher(
                 duration: Duration(milliseconds: 180),
-                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                transitionBuilder: (c, a) =>
+                    ScaleTransition(scale: a, child: c),
                 child: Icon(
                   Symbols.star_rounded,
                   key: ValueKey(i <= value.round()),
@@ -392,7 +536,10 @@ class SectionLabel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Text(text.toUpperCase(), style: dj(13, weight: 700, color: DJ.mute, spacing: .08)),
+            child: Text(
+              text.toUpperCase(),
+              style: dj(13, weight: 700, color: DJ.mute, spacing: .08),
+            ),
           ),
           ?trailing,
         ],
@@ -402,18 +549,31 @@ class SectionLabel extends StatelessWidget {
 }
 
 class MoneyRow extends StatelessWidget {
-  MoneyRow(this.label, this.value, {super.key, this.strong = false, this.muted = false});
+  MoneyRow(
+    this.label,
+    this.value, {
+    super.key,
+    this.strong = false,
+    this.muted = false,
+  });
   final String label, value;
   final bool strong, muted;
   @override
   Widget build(BuildContext context) {
-    final s = dj(strong ? 16 : 14.5, weight: strong ? 750 : 500, color: muted ? DJ.mute : DJ.navy);
+    final s = dj(
+      strong ? 16 : 14.5,
+      weight: strong ? 750 : 500,
+      color: muted ? DJ.mute : DJ.navy,
+    );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 7),
       child: Row(
         children: [
           Expanded(child: Text(label, style: s)),
-          Text(value, style: s.copyWith(fontFeatures: [FontFeature.tabularFigures()])),
+          Text(
+            value,
+            style: s.copyWith(fontFeatures: [FontFeature.tabularFigures()]),
+          ),
         ],
       ),
     );
@@ -421,7 +581,10 @@ class MoneyRow extends StatelessWidget {
 }
 
 class DashedDivider extends StatelessWidget {
-  DashedDivider({super.key, this.margin = const EdgeInsets.symmetric(vertical: 6)});
+  DashedDivider({
+    super.key,
+    this.margin = const EdgeInsets.symmetric(vertical: 6),
+  });
   final EdgeInsets margin;
   @override
   Widget build(BuildContext context) {
@@ -431,7 +594,15 @@ class DashedDivider extends StatelessWidget {
         builder: (_, c) {
           final n = (c.maxWidth / 7).floor();
           return Row(
-            children: List.generate(n, (i) => Expanded(child: Container(height: 1, color: i.isEven ? DJ.line : Colors.transparent))),
+            children: List.generate(
+              n,
+              (i) => Expanded(
+                child: Container(
+                  height: 1,
+                  color: i.isEven ? DJ.line : Colors.transparent,
+                ),
+              ),
+            ),
           );
         },
       ),
@@ -440,7 +611,13 @@ class DashedDivider extends StatelessWidget {
 }
 
 class DjField extends StatelessWidget {
-  DjField({super.key, this.label, this.helper, required this.child, this.bottom = 20});
+  DjField({
+    super.key,
+    this.label,
+    this.helper,
+    required this.child,
+    this.bottom = 20,
+  });
   final String? label, helper;
   final Widget child;
   final double bottom;
@@ -460,7 +637,10 @@ class DjField extends StatelessWidget {
           if (helper != null)
             Padding(
               padding: EdgeInsets.only(top: 7),
-              child: Text(helper!, style: dj(12.5, color: DJ.mute, height: 1.4)),
+              child: Text(
+                helper!,
+                style: dj(12.5, color: DJ.mute, height: 1.4),
+              ),
             ),
         ],
       ),
@@ -472,6 +652,7 @@ class DjInput extends StatelessWidget {
   DjInput({
     super.key,
     this.controller,
+    this.focusNode,
     this.hint,
     this.onChanged,
     this.keyboardType,
@@ -490,6 +671,7 @@ class DjInput extends StatelessWidget {
     this.radius = DJ.rInput,
   });
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final String? hint, error;
   final ValueChanged<String>? onChanged, onSubmitted;
   final TextInputType? keyboardType;
@@ -512,6 +694,7 @@ class DjInput extends StatelessWidget {
     final style = mono ? djMono(15, color: DJ.navy) : dj(16, color: DJ.navy);
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       keyboardType: keyboardType,
@@ -531,8 +714,13 @@ class DjInput extends StatelessWidget {
         hintStyle: dj(15, color: DJ.faint),
         errorText: error,
         errorStyle: dj(12.5, color: DJ.red, weight: 600),
-        contentPadding: EdgeInsets.symmetric(horizontal: prefixIcon == null ? 14 : 0, vertical: 16),
-        prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 21, color: DJ.mute),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: prefixIcon == null ? 14 : 0,
+          vertical: 16,
+        ),
+        prefixIcon: prefixIcon == null
+            ? null
+            : Icon(prefixIcon, size: 21, color: DJ.mute),
         suffixIcon: suffix,
         enabledBorder: b(DJ.line),
         focusedBorder: b(DJ.navy, 2),
@@ -544,7 +732,14 @@ class DjInput extends StatelessWidget {
 }
 
 class TopBar extends StatelessWidget {
-  TopBar({super.key, this.title, this.sub, this.onBack, this.trailing, this.dark = false});
+  TopBar({
+    super.key,
+    this.title,
+    this.sub,
+    this.onBack,
+    this.trailing,
+    this.dark = false,
+  });
   final String? title, sub;
   final VoidCallback? onBack;
   final Widget? trailing;
@@ -558,7 +753,10 @@ class TopBar extends StatelessWidget {
         height: 52,
         child: Row(
           children: [
-            if (onBack != null) IconBtn(Symbols.arrow_back_rounded, onTap: onBack, color: fg) else SizedBox(width: 8),
+            if (onBack != null)
+              IconBtn(Symbols.arrow_back_rounded, onTap: onBack, color: fg)
+            else
+              SizedBox(width: 8),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -576,7 +774,10 @@ class TopBar extends StatelessWidget {
                       sub!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: dj(12.5, color: dark ? DJ.paper.withValues(alpha: .7) : DJ.mute),
+                      style: dj(
+                        12.5,
+                        color: dark ? DJ.paper.withValues(alpha: .7) : DJ.mute,
+                      ),
                     ),
                 ],
               ),
@@ -590,8 +791,17 @@ class TopBar extends StatelessWidget {
 }
 
 class IconBtn extends StatelessWidget {
-  IconBtn(this.icon, {super.key, this.onTap, Color? color, this.bg, this.size = 44, this.iconSize = 22, this.fill = false, this.bordered = false})
-    : color = color ?? DJ.navy;
+  IconBtn(
+    this.icon, {
+    super.key,
+    this.onTap,
+    Color? color,
+    this.bg,
+    this.size = 44,
+    this.iconSize = 22,
+    this.fill = false,
+    this.bordered = false,
+  }) : color = color ?? DJ.navy;
   final IconData icon;
   final VoidCallback? onTap;
   final Color color;
@@ -606,7 +816,11 @@ class IconBtn extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: bg, shape: BoxShape.circle, boxShadow: bordered ? DJ.hairline() : null),
+        decoration: BoxDecoration(
+          color: bg,
+          shape: BoxShape.circle,
+          boxShadow: bordered ? DJ.hairline() : null,
+        ),
         child: Icon(icon, color: color, size: iconSize, fill: fill ? 1 : 0),
       ),
     );
@@ -621,7 +835,12 @@ class Spinner extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: size,
     height: size,
-    child: CircularProgressIndicator(strokeWidth: 2.5, color: color, backgroundColor: color.withValues(alpha: .2), strokeCap: StrokeCap.round),
+    child: CircularProgressIndicator(
+      strokeWidth: 2.5,
+      color: color,
+      backgroundColor: color.withValues(alpha: .2),
+      strokeCap: StrokeCap.round,
+    ),
   );
 }
 
@@ -634,8 +853,12 @@ class PulseDot extends StatefulWidget {
   State<PulseDot> createState() => _PulseDotState();
 }
 
-class _PulseDotState extends State<PulseDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Duration(milliseconds: 1400))..repeat();
+class _PulseDotState extends State<PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 1400),
+  )..repeat();
   @override
   void dispose() {
     _c.dispose();
@@ -663,7 +886,10 @@ class _PulseDotState extends State<PulseDot> with SingleTickerProviderStateMixin
             Container(
               width: widget.size,
               height: widget.size,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.color,
+              ),
             ),
           ],
         ),
@@ -720,7 +946,10 @@ class Shimmer extends StatefulWidget {
 }
 
 class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Duration(milliseconds: 1600))..repeat();
+  late final _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 1600),
+  )..repeat();
   @override
   void dispose() {
     _c.dispose();
@@ -745,7 +974,12 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
 }
 
 /// Bottom sheet styled per spec (paper, 26px top radius, handle, navy scrim).
-Future<T?> showDjSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scroll = false, bool dismissible = true}) {
+Future<T?> showDjSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool scroll = false,
+  bool dismissible = true,
+}) {
   return showModalBottomSheet<T>(
     context: context,
     isDismissible: dismissible,
@@ -755,8 +989,13 @@ Future<T?> showDjSheet<T>(BuildContext context, {required WidgetBuilder builder,
     barrierColor: Color(0x730A2430),
     useSafeArea: true,
     constraints: BoxConstraints(maxWidth: 520),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(DJ.rSheet))),
-    sheetAnimationStyle: AnimationStyle(duration: Duration(milliseconds: 320), curve: DJ.sheetCurve),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(DJ.rSheet)),
+    ),
+    sheetAnimationStyle: AnimationStyle(
+      duration: Duration(milliseconds: 320),
+      curve: DJ.sheetCurve,
+    ),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
       child: SingleChildScrollView(
@@ -770,7 +1009,10 @@ Future<T?> showDjSheet<T>(BuildContext context, {required WidgetBuilder builder,
                 width: 40,
                 height: 4,
                 margin: EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(color: DJ.line, borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(
+                  color: DJ.line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             builder(ctx),
@@ -783,7 +1025,12 @@ Future<T?> showDjSheet<T>(BuildContext context, {required WidgetBuilder builder,
 
 /// Sticky footer CTA area (padding 12/20, hairline top).
 class FooterBar extends StatelessWidget {
-  FooterBar({super.key, required this.child, Color? color, this.hairline = true}) : color = color ?? DJ.paper;
+  FooterBar({
+    super.key,
+    required this.child,
+    Color? color,
+    this.hairline = true,
+  }) : color = color ?? DJ.paper;
   final Widget child;
   final Color color;
   final bool hairline;
@@ -794,16 +1041,29 @@ class FooterBar extends StatelessWidget {
         color: color,
         border: hairline ? Border(top: BorderSide(color: DJ.line)) : null,
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       child: child,
     );
   }
 }
 
 class IconTile extends StatelessWidget {
-  IconTile(this.icon, {super.key, Color? bg, Color? fg, this.size = 40, this.radius = 12, this.iconSize, this.fill = false})
-    : bg = bg ?? DJ.tealSoft,
-      fg = fg ?? DJ.teal;
+  IconTile(
+    this.icon, {
+    super.key,
+    Color? bg,
+    Color? fg,
+    this.size = 40,
+    this.radius = 12,
+    this.iconSize,
+    this.fill = false,
+  }) : bg = bg ?? DJ.tealSoft,
+       fg = fg ?? DJ.teal;
   final IconData icon;
   final Color bg, fg;
   final double size, radius;
@@ -813,14 +1073,30 @@ class IconTile extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: size,
     height: size,
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(radius)),
-    child: Icon(icon, color: fg, size: iconSize ?? size * .56, fill: fill ? 1 : 0),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+    child: Icon(
+      icon,
+      color: fg,
+      size: iconSize ?? size * .56,
+      fill: fill ? 1 : 0,
+    ),
   );
 }
 
 /// D-JOBS professional card (330×208) with animated holographic sheen.
 class ProCard extends StatefulWidget {
-  ProCard({super.key, required this.id, required this.name, required this.initials, required this.trade, required this.regId, required this.tone});
+  ProCard({
+    super.key,
+    required this.id,
+    required this.name,
+    required this.initials,
+    required this.trade,
+    required this.regId,
+    required this.tone,
+  });
   final String id, name, initials, trade, regId;
   final Color tone;
   @override
@@ -828,7 +1104,10 @@ class ProCard extends StatefulWidget {
 }
 
 class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Duration(seconds: 5))..repeat(reverse: true);
+  late final _c = AnimationController(
+    vsync: this,
+    duration: Duration(seconds: 5),
+  )..repeat(reverse: true);
   @override
   void dispose() {
     _c.dispose();
@@ -837,7 +1116,33 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    const qr = [1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1];
+    const qr = [
+      1,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      1,
+    ];
     return AspectRatio(
       aspectRatio: 330 / 208,
       child: LayoutBuilder(
@@ -852,7 +1157,14 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                 colors: [DJ.brandNavy, Color(0xFF123E50), DJ.ink],
                 stops: [0, .6, 1],
               ),
-              boxShadow: [BoxShadow(color: Color(0xB30A2430), offset: Offset(0, 20), blurRadius: 40, spreadRadius: -18)],
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0xB30A2430),
+                  offset: Offset(0, 20),
+                  blurRadius: 40,
+                  spreadRadius: -18,
+                ),
+              ],
             ),
             clipBehavior: Clip.antiAlias,
             child: Stack(
@@ -881,7 +1193,12 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                 Positioned(
                   right: -40 * s,
                   bottom: -50 * s,
-                  child: DjMark(size: 220 * s, fg: Colors.white, accent: Colors.white, opacity: .08),
+                  child: DjMark(
+                    size: 220 * s,
+                    fg: Colors.white,
+                    accent: Colors.white,
+                    opacity: .08,
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.all(18 * s),
@@ -898,7 +1215,16 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerRight,
-                              child: Text('VERIFIED PROFESSIONAL', maxLines: 1, style: dj(9 * s, weight: 700, color: DJ.gold, spacing: .18)),
+                              child: Text(
+                                'VERIFIED PROFESSIONAL',
+                                maxLines: 1,
+                                style: dj(
+                                  9 * s,
+                                  weight: 700,
+                                  color: DJ.gold,
+                                  spacing: .18,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -912,7 +1238,10 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                             height: 78 * s,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8 * s),
-                              border: Border.all(color: DJ.cream.withValues(alpha: .25), width: 2 * s),
+                              border: Border.all(
+                                color: DJ.cream.withValues(alpha: .25),
+                                width: 2 * s,
+                              ),
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(6 * s),
@@ -922,7 +1251,14 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                                 fallback: Container(
                                   color: widget.tone,
                                   alignment: Alignment.center,
-                                  child: Text(widget.initials, style: dj(24 * s, weight: 800, color: DJ.cream)),
+                                  child: Text(
+                                    widget.initials,
+                                    style: dj(
+                                      24 * s,
+                                      weight: 800,
+                                      color: DJ.cream,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -936,12 +1272,30 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                                   widget.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: dj(17 * s, weight: 800, color: DJ.cream, spacing: -.01),
+                                  style: dj(
+                                    17 * s,
+                                    weight: 800,
+                                    color: DJ.cream,
+                                    spacing: -.01,
+                                  ),
                                 ),
                                 SizedBox(height: 2 * s),
-                                Text('${widget.trade} · Greater Accra', style: dj(12 * s, color: DJ.cream.withValues(alpha: .75))),
+                                Text(
+                                  '${widget.trade} · Greater Accra',
+                                  style: dj(
+                                    12 * s,
+                                    color: DJ.cream.withValues(alpha: .75),
+                                  ),
+                                ),
                                 SizedBox(height: 8 * s),
-                                Text(widget.regId, style: djMono(11 * s, color: DJ.gold, spacing: .06)),
+                                Text(
+                                  widget.regId,
+                                  style: djMono(
+                                    11 * s,
+                                    color: DJ.gold,
+                                    spacing: .06,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -949,7 +1303,10 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                             width: 54 * s,
                             height: 54 * s,
                             padding: EdgeInsets.all(5 * s),
-                            decoration: BoxDecoration(color: DJ.cream, borderRadius: BorderRadius.circular(6 * s)),
+                            decoration: BoxDecoration(
+                              color: DJ.cream,
+                              borderRadius: BorderRadius.circular(6 * s),
+                            ),
                             child: GridView.count(
                               crossAxisCount: 5,
                               mainAxisSpacing: 1.5 * s,
@@ -959,7 +1316,12 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                               children: [
                                 for (final b in qr)
                                   Container(
-                                    decoration: BoxDecoration(color: b == 1 ? DJ.ink : Colors.transparent, borderRadius: BorderRadius.circular(1)),
+                                    decoration: BoxDecoration(
+                                      color: b == 1
+                                          ? DJ.ink
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(1),
+                                    ),
                                   ),
                               ],
                             ),
@@ -981,16 +1343,28 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
 /// IndexedStack (only the active tab is shown, state kept) that fades and
 /// glides the newly selected tab in.
 class FadeIndexedStack extends StatefulWidget {
-  const FadeIndexedStack({super.key, required this.index, required this.children});
+  const FadeIndexedStack({
+    super.key,
+    required this.index,
+    required this.children,
+  });
   final int index;
   final List<Widget> children;
   @override
   State<FadeIndexedStack> createState() => _FadeIndexedStackState();
 }
 
-class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: 1);
-  late final Animation<double> _a = CurvedAnimation(parent: _c, curve: DJ.sheetCurve);
+class _FadeIndexedStackState extends State<FadeIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    value: 1,
+  );
+  late final Animation<double> _a = CurvedAnimation(
+    parent: _c,
+    curve: DJ.sheetCurve,
+  );
   double _dir = 1;
 
   @override
@@ -1015,7 +1389,12 @@ class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerPr
       builder: (_, child) => Opacity(
         opacity: .1 + .9 * _a.value.clamp(0, 1),
         child: Transform.translate(
-          offset: Offset((MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? 0 : 36 * _dir * (1 - _a.value), 0),
+          offset: Offset(
+            (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                ? 0
+                : 36 * _dir * (1 - _a.value),
+            0,
+          ),
           child: child,
         ),
       ),

@@ -28,6 +28,8 @@ class ArtisanProfile {
   String partnerManagerCode = '';
   Map<String, dynamic>? partnerManagerChange;
   String? partnerManagerChangeAllowedFrom;
+  String? photoUrl;
+  Map<String, dynamic>? photoChange;
   Verification verification;
   double? rating;
   int? jobsDone;
@@ -261,11 +263,20 @@ class SessionStore extends ChangeNotifier {
           (partner['account_code'] as String?) ??
           (profile['partner_account_code'] as String?) ??
           m.partnerManagerCode
+      ..pendingChange = profile['pending_detail_change'] is Map
+          ? Map<String, dynamic>.from(profile['pending_detail_change'] as Map)
+          : profile.containsKey('pending_detail_change')
+          ? null
+          : m.pendingChange
       ..partnerManagerChange = profile['partner_manager_change'] is Map
           ? Map<String, dynamic>.from(profile['partner_manager_change'] as Map)
           : null
       ..partnerManagerChangeAllowedFrom =
           profile['partner_manager_change_allowed_from'] as String?
+      ..photoUrl = profile['photo_url'] as String?
+      ..photoChange = profile['photo_change'] is Map
+          ? Map<String, dynamic>.from(profile['photo_change'] as Map)
+          : null
       ..verification = _verification(status, kycStatus);
     if (ghanaCard != null) m.ghanaCard = ghanaCard;
     notifyListeners();

@@ -43,6 +43,7 @@ class AccountStore extends ChangeNotifier {
 
   /// From POST /auth/verify or GET /me.
   Json? user;
+  void notify() => notifyListeners();
 
   /// The name to show, saved on this phone. The API has nowhere to store it yet.
   String? localName;
@@ -98,7 +99,8 @@ class AccountStore extends ChangeNotifier {
   }
 
   /// The server asks for a name before the first booking (user.name_required).
-  bool get nameRequired => user?['name_required'] == true || name.trim().isEmpty;
+  bool get nameRequired =>
+      user?['name_required'] == true || name.trim().isEmpty;
 
   /// Saves the name on the phone and on the server (PATCH /me).
   Future<void> saveName(String n) async {

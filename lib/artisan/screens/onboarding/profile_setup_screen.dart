@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
@@ -22,7 +23,21 @@ const trades = [
   ('Mason & tiler', 'tiling', Symbols.grid_view_rounded),
 ];
 
-/// Onboarding step 1/2 — trade, skills (incl. artisan-suggested), areas, experience.
+List<String> artisanProfileMissingRequirements({
+  required bool fullNameValid,
+  required bool tradeSelected,
+  required bool requiredLocationSelected,
+  required int skillCount,
+  required bool experienceValid,
+}) => [
+  if (!fullNameValid) 'Enter your first and last name',
+  if (!tradeSelected) 'Choose at least one trade',
+  if (!requiredLocationSelected) 'Choose your region or district',
+  if (skillCount < 1) 'Choose at least one skill',
+  if (!experienceValid) 'Enter your years of experience (0 if you’re new)',
+];
+
+/// Onboarding step 1/3 — trade, skills (incl. artisan-suggested), areas, experience.
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
   @override
@@ -39,33 +54,155 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final Set<String> _areas = {};
   final _areaController = TextEditingController();
   final _districtSearch = TextEditingController();
-  /// Their name as on the Ghana Card (sent as full_name when they register).
-  late final _name = TextEditingController(text: _startName(context.read<SessionStore>().me?.name ?? ''));
-  static String _startName(String n) => const ['D-JOBS artisan', 'Artisan', 'D-JOBS customer'].contains(n.trim()) ? '' : n;
-  bool get _nameOk => _name.text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2;
-  int _years = 3;
+  final _scrollController = ScrollController();
+  final _firstNameKey = GlobalKey();
+  final _lastNameKey = GlobalKey();
+  final _tradeKey = GlobalKey();
+  final _regionKey = GlobalKey();
+  final _districtKey = GlobalKey();
+  final _skillsKey = GlobalKey();
+  final _yearsKey = GlobalKey();
+  final _firstNameFocus = FocusNode();
+  final _lastNameFocus = FocusNode();
+  final _yearsFocus = FocusNode();
+  late final TextEditingController _firstName;
+  late final TextEditingController _lastName;
+  late final TextEditingController _yearsController;
+  static String _startName(String n) =>
+      const ['D-JOBS artisan', 'Artisan', 'D-JOBS customer'].contains(n.trim())
+      ? ''
+      : n;
+  String get _fullName =>
+      '${_firstName.text.trim()} ${_lastName.text.trim()}'.trim();
+  bool get _nameOk =>
+      _firstName.text.trim().isNotEmpty && _lastName.text.trim().isNotEmpty;
+  int? get _yearsValue => int.tryParse(_yearsController.text.trim());
+  bool get _yearsOk => _yearsValue != null && _yearsValue! >= 0;
   ArtisanRegistrationOptions? _options;
   bool _loading = true;
+  bool _attemptedContinue = false;
   String? _error;
 
-  bool get _ok =>
-      _options != null &&
-      _nameOk &&
-      _tradeCode.isNotEmpty &&
-      (_options!.regions.isEmpty ? _districtCode.isNotEmpty : _regionCode.isNotEmpty) &&
-      _skills.length + _pending.length >= 1;
+  List<String> get _missingRequirements => artisanProfileMissingRequirements(
+    fullNameValid: _nameOk,
+    tradeSelected: _tradeCode.isNotEmpty,
+    requiredLocationSelected:
+        _options != null &&
+        (_options!.regions.isEmpty
+            ? _districtCode.isNotEmpty
+            : _regionCode.isNotEmpty),
+    skillCount: _skills.length + _pending.length,
+    experienceValid: _yearsOk,
+  );
+  bool get _ok => _options != null && _missingRequirements.isEmpty;
+
+  GlobalKey get _firstMissingFieldKey {
+    if (_firstName.text.trim().isEmpty) return _firstNameKey;
+    if (_lastName.text.trim().isEmpty) return _lastNameKey;
+    if (_tradeCode.isEmpty) return _tradeKey;
+    if (_options != null &&
+        (_options!.regions.isEmpty
+            ? _districtCode.isEmpty
+            : _regionCode.isEmpty)) {
+      return _options!.regions.isEmpty ? _districtKey : _regionKey;
+    }
+    if (_skills.isEmpty && _pending.isEmpty) return _skillsKey;
+    return _yearsKey;
+  }
+
+  FocusNode? get _firstMissingFieldFocus {
+    if (_firstName.text.trim().isEmpty) return _firstNameFocus;
+    if (_lastName.text.trim().isEmpty) return _lastNameFocus;
+    if (_tradeCode.isEmpty) return null;
+    if (_options != null &&
+        (_options!.regions.isEmpty
+            ? _districtCode.isEmpty
+            : _regionCode.isEmpty)) {
+      return null;
+    }
+    if (_skills.isEmpty && _pending.isEmpty) return null;
+    if (!_yearsOk) return _yearsFocus;
+    return null;
+  }
+
+  void _continue() {
+    if (!_ok) {
+      setState(() => _attemptedContinue = true);
+      final key = _firstMissingFieldKey;
+      final focus = _firstMissingFieldFocus;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final target = key.currentContext;
+        if (!mounted || target == null) return;
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.18,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic,
+        );
+        if (mounted) focus?.requestFocus();
+      });
+      return;
+    }
+
+    final options = _options!;
+    final category = options.categories
+        .where((c) => c.code == _tradeCode)
+        .firstOrNull;
+    if (category == null) return;
+    context.read<SessionStore>().saveProfile(
+      name: _fullName,
+      trade: _categoryLabel(category),
+      tradeCode: _tradeCode,
+      tradeCodes: _trades.toList(),
+      districtCode: _districtCode,
+      regionCode: _regionCode,
+      termsVersion: options.termsVersion,
+      skills: _skills.toList(),
+      pending: _pending,
+      areas: _areas.isNotEmpty
+          ? _areas.toList()
+          : [
+              options.districts
+                      .where((d) => d.code == _districtCode)
+                      .firstOrNull
+                      ?.name ??
+                  options.regions
+                      .where((r) => r.code == _regionCode)
+                      .firstOrNull
+                      ?.name ??
+                  _districtCode,
+            ],
+      years: _yearsValue!,
+    );
+  }
 
   @override
   void dispose() {
     _areaController.dispose();
     _districtSearch.dispose();
-    _name.dispose();
+    _scrollController.dispose();
+    _firstNameFocus.dispose();
+    _lastNameFocus.dispose();
+    _yearsFocus.dispose();
+    _firstName.dispose();
+    _lastName.dispose();
+    _yearsController.dispose();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    final name = _startName(context.read<SessionStore>().me?.name ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    _firstName = TextEditingController(text: name.firstOrNull ?? '');
+    _lastName = TextEditingController(
+      text: name.length > 1 ? name.skip(1).join(' ') : '',
+    );
+    _yearsController = TextEditingController();
     _loadOptions();
   }
 
@@ -78,7 +215,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       final api = context.read<DjobsApi>();
       final response = await api.getRegistrationOptions();
       final options = ArtisanRegistrationOptions.fromJson(response);
-      if (options.categories.isEmpty || (options.districts.isEmpty && options.regions.isEmpty)) {
+      if (options.categories.isEmpty ||
+          (options.districts.isEmpty && options.regions.isEmpty)) {
         throw const FormatException(
           'No artisan categories or regions are available yet.',
         );
@@ -90,7 +228,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         final before = me?.tradeCodes ?? const <String>[];
         _trades
           ..clear()
-          ..addAll(before.isNotEmpty ? before : [options.categories.first.code]);
+          ..addAll(
+            before.isNotEmpty ? before : [options.categories.first.code],
+          );
         _districtCode = before.isNotEmpty ? me!.districtCode : '';
         _regionCode = before.isNotEmpty ? me!.regionCode : '';
         if (before.isNotEmpty) {
@@ -102,8 +242,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ..addAll(me.pendingSkills);
           _areas
             ..clear()
-            ..addAll(me.areas.where((a) => !options.districts.any((d) => d.name == a || d.code == a)));
-          _years = me.years;
+            ..addAll(
+              me.areas.where(
+                (a) =>
+                    !options.districts.any((d) => d.name == a || d.code == a),
+              ),
+            );
+          _yearsController.text = me.years.toString();
         }
         _loading = false;
       });
@@ -188,12 +333,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   children: [
                     for (final district in matches)
                       ListTile(
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 4),
-                        title: Text(
-                          district.name,
-                          style: dj(15, weight: 650),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
                         ),
+                        title: Text(district.name, style: dj(15, weight: 650)),
                         subtitle: Text(
                           district.code,
                           style: dj(12, color: DJ.mute),
@@ -205,8 +348,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 fill: 1,
                               )
                             : null,
-                        onTap: () =>
-                            Navigator.pop(sheetContext, district.code),
+                        onTap: () => Navigator.pop(sheetContext, district.code),
                       ),
                   ],
                 ),
@@ -225,12 +367,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   Widget build(BuildContext context) {
     final me = context.watch<SessionStore>().me!;
     final options = _options;
-    final category = options?.categories
-        .where((c) => c.code == _tradeCode)
-        .firstOrNull;
     final pickerCategories = [
       for (final c in options?.categories ?? const <RegistrationCategory>[])
-        if (_trades.contains(c.code)) ServiceCategory(c.code, c.name, _categoryIcon(c.code), ''),
+        if (_trades.contains(c.code))
+          ServiceCategory(c.code, c.name, _categoryIcon(c.code), ''),
     ];
     final availableSkills = options?.skills
         .where((skill) => _trades.contains(skill.category))
@@ -242,7 +382,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           children: [
             TopBar(
               title: 'Your profile',
-              sub: 'Step 1 of 2',
+              sub: 'Step 1 of 3',
               trailing: Tap(
                 onTap: () => unawaited(context.read<SessionStore>().signOut()),
                 child: Padding(
@@ -257,6 +397,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             _Progress(step: 1),
             Expanded(
               child: ListView(
+                controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
                 children: [
                   Text('Akwaaba, ${me.first}!', style: h2Style),
@@ -282,131 +423,246 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     ),
                   ],
                   DjField(
-                    label: 'Your full name',
-                    helper: 'As it is on your Ghana Card, e.g. Kwame Mensah.',
+                    key: _firstNameKey,
+                    label: 'First name',
                     child: DjInput(
-                      controller: _name,
-                      hint: 'First and last name',
+                      controller: _firstName,
+                      focusNode: _firstNameFocus,
+                      hint: 'e.g. Kwame',
                       prefixIcon: Symbols.person_rounded,
                       textCapitalization: TextCapitalization.words,
-                      autofillHints: const [AutofillHints.name],
+                      autofillHints: const [AutofillHints.givenName],
+                      error:
+                          _attemptedContinue && _firstName.text.trim().isEmpty
+                          ? 'Enter your first name'
+                          : null,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  DjField(
+                    key: _lastNameKey,
+                    label: 'Last name',
+                    helper: 'Enter your name as it appears on your Ghana Card.',
+                    child: DjInput(
+                      controller: _lastName,
+                      focusNode: _lastNameFocus,
+                      hint: 'e.g. Mensah',
+                      prefixIcon: Symbols.person_rounded,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.familyName],
+                      error: _attemptedContinue && _lastName.text.trim().isEmpty
+                          ? 'Enter your last name'
+                          : null,
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
                   if (options != null) ...[
                     DjField(
+                      key: _tradeKey,
                       label: 'Your trades',
-                      helper: 'Pick every service you offer (up to 5). Jobs reach you for each one.',
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final t in options.categories)
-                            DjChip(
-                              _categoryLabel(t),
-                              icon: _categoryIcon(t.code),
-                              active: _trades.contains(t.code),
-                              onTap: () => setState(() {
-                                if (_trades.contains(t.code)) {
-                                  if (_trades.length == 1) return; // at least one trade
-                                  _trades.remove(t.code);
-                                  // drop the skills of a trade they no longer offer
-                                  _skills.removeWhere((id) => options.skills.any((s) => s.code == id && s.category == t.code));
-                                } else if (_trades.length < 5) {
-                                  _trades.add(t.code);
-                                }
-                              }),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final t in options.categories)
+                                DjChip(
+                                  _categoryLabel(t),
+                                  icon: _categoryIcon(t.code),
+                                  active: _trades.contains(t.code),
+                                  onTap: () => setState(() {
+                                    if (_trades.contains(t.code)) {
+                                      if (_trades.length == 1) return;
+                                      _trades.remove(t.code);
+                                      _skills.removeWhere(
+                                        (id) => options.skills.any(
+                                          (s) =>
+                                              s.code == id &&
+                                              s.category == t.code,
+                                        ),
+                                      );
+                                    } else if (_trades.length < 5) {
+                                      _trades.add(t.code);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                          if (_attemptedContinue && _trades.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 7),
+                              child: Text(
+                                'Choose at least one trade',
+                                style: dj(12.5, color: DJ.red, weight: 600),
+                              ),
                             ),
                         ],
                       ),
                     ),
                     if (options.regions.isNotEmpty)
                       DjField(
+                        key: _regionKey,
                         label: 'Your region',
-                        child: DjCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: _regionCode.isEmpty ? null : _regionCode,
-                              isExpanded: true,
-                              hint: Text('Choose your region', style: dj(14, color: DJ.mute)),
-                              items: [
-                                for (final r in options.regions)
-                                  DropdownMenuItem(value: r.code, child: Text(r.name, style: dj(14, weight: 650))),
-                              ],
-                              onChanged: (code) => setState(() {
-                                _regionCode = code ?? _regionCode;
-                                // keep the district only if it's in the new region
-                                final d = options.districts.where((d) => d.code == _districtCode).firstOrNull;
-                                if (d != null && d.region.isNotEmpty && d.region != _regionCode) _districtCode = '';
-                              }),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (options.districts.isNotEmpty)
-                    DjField(
-                      label: options.regions.isEmpty ? 'Your district' : 'Your district (optional)',
-                      child: DjCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        onTap: () => _chooseDistrict(options.districts),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Symbols.location_on_rounded,
-                              size: 20,
-                              color: DJ.mute,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _districtCode.isEmpty
-                                    ? 'Choose your district'
-                                    : options.districts
-                                        .where(
-                                          (district) =>
-                                              district.code == _districtCode,
-                                        )
-                                        .firstOrNull
-                                        ?.name ??
-                                        'Choose your district',
-                                style: dj(
-                                  14,
-                                  weight: _districtCode.isEmpty ? 500 : 700,
-                                  color: _districtCode.isEmpty
-                                      ? DJ.mute
-                                      : DJ.navy,
+                            DjCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 4,
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: _regionCode.isEmpty
+                                      ? null
+                                      : _regionCode,
+                                  isExpanded: true,
+                                  hint: Text(
+                                    'Choose your region',
+                                    style: dj(14, color: DJ.mute),
+                                  ),
+                                  items: [
+                                    for (final r in options.regions)
+                                      DropdownMenuItem(
+                                        value: r.code,
+                                        child: Text(
+                                          r.name,
+                                          style: dj(14, weight: 650),
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (code) => setState(() {
+                                    _regionCode = code ?? _regionCode;
+                                    final d = options.districts
+                                        .where((d) => d.code == _districtCode)
+                                        .firstOrNull;
+                                    if (d != null &&
+                                        d.region.isNotEmpty &&
+                                        d.region != _regionCode) {
+                                      _districtCode = '';
+                                    }
+                                  }),
                                 ),
                               ),
                             ),
-                            Icon(
-                              Symbols.keyboard_arrow_down_rounded,
-                              color: DJ.mute,
-                            ),
+                            if (_attemptedContinue && _regionCode.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 7),
+                                child: Text(
+                                  'Choose your region',
+                                  style: dj(12.5, color: DJ.red, weight: 600),
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                    ),
+                    if (options.districts.isNotEmpty)
+                      DjField(
+                        key: _districtKey,
+                        label: options.regions.isEmpty
+                            ? 'Your district'
+                            : 'Your district (optional)',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DjCard(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              onTap: () => _chooseDistrict(options.districts),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Symbols.location_on_rounded,
+                                    size: 20,
+                                    color: DJ.mute,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _districtCode.isEmpty
+                                          ? 'Choose your district'
+                                          : options.districts
+                                                    .where(
+                                                      (district) =>
+                                                          district.code ==
+                                                          _districtCode,
+                                                    )
+                                                    .firstOrNull
+                                                    ?.name ??
+                                                'Choose your district',
+                                      style: dj(
+                                        14,
+                                        weight: _districtCode.isEmpty
+                                            ? 500
+                                            : 700,
+                                        color: _districtCode.isEmpty
+                                            ? DJ.mute
+                                            : DJ.navy,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Symbols.keyboard_arrow_down_rounded,
+                                    color: DJ.mute,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_attemptedContinue &&
+                                options.regions.isEmpty &&
+                                _districtCode.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 7),
+                                child: Text(
+                                  'Choose your district',
+                                  style: dj(12.5, color: DJ.red, weight: 600),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     DjField(
+                      key: _skillsKey,
                       label: 'Your skills',
                       helper: 'Can’t find a skill? Add it — it’s usable straight away while our team reviews it.',
-                      child: SkillPicker(
-                        category: _tradeCode,
-                        selected: _skills,
-                        pending: _pending,
-                        availableSkills: availableSkills,
-                        availableCategories: pickerCategories,
-                        // The API takes 1 to 5 skills in all, new ones included.
-                        onToggle: (id) => setState(
-                          () => _skills.contains(id)
-                              ? _skills.remove(id)
-                              : (_skills.length + _pending.length < 5 ? _skills.add(id) : null),
-                        ),
-                        onAddPending: (name) => setState(() {
-                          if (_skills.length + _pending.length < 5) _pending.add(name);
-                        }),
-                        onRemovePending: (name) =>
-                            setState(() => _pending.remove(name)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SkillPicker(
+                            category: _tradeCode,
+                            selected: _skills,
+                            pending: _pending,
+                            availableSkills: availableSkills,
+                            availableCategories: pickerCategories,
+                            onToggle: (id) => setState(
+                              () => _skills.contains(id)
+                                  ? _skills.remove(id)
+                                  : (_skills.length + _pending.length < 5
+                                        ? _skills.add(id)
+                                        : null),
+                            ),
+                            onAddPending: (name) => setState(() {
+                              if (_skills.length + _pending.length < 5) {
+                                _pending.add(name);
+                              }
+                            }),
+                            onRemovePending: (name) =>
+                                setState(() => _pending.remove(name)),
+                          ),
+                          if (_attemptedContinue &&
+                              _skills.isEmpty &&
+                              _pending.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 7),
+                              child: Text(
+                                'Choose at least one skill',
+                                style: dj(12.5, color: DJ.red, weight: 600),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -456,64 +712,45 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     ),
                   ),
                   DjField(
+                    key: _yearsKey,
                     label: 'Years of experience',
+                    helper: 'Enter 0 if you’re new to this work.',
                     bottom: 0,
-                    child: DjCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '$_years year${_years == 1 ? '' : 's'}',
-                              style: dj(17, weight: 750),
-                            ),
-                          ),
-                          IconBtn(
-                            Symbols.remove_rounded,
-                            bg: DJ.sand,
-                            size: 40,
-                            onTap: _years > 0
-                                ? () => setState(() => _years--)
-                                : null,
-                          ),
-                          const SizedBox(width: 8),
-                          IconBtn(
-                            Symbols.add_rounded,
-                            bg: DJ.navy,
-                            color: DJ.paper,
-                            size: 40,
-                            onTap: () => setState(() => _years++),
-                          ),
-                        ],
-                      ),
+                    child: DjInput(
+                      controller: _yearsController,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      hint: 'e.g. 5',
+                      prefixIcon: Symbols.work_history_rounded,
+                      error: _attemptedContinue && !_yearsOk
+                          ? 'Enter a whole number of years'
+                          : null,
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                 ],
               ),
             ),
             FooterBar(
-              child: DjButton(
-                'Continue',
-                onPressed: _ok
-                    ? () => context.read<SessionStore>().saveProfile(
-                        name: _name.text,
-                        trade: _categoryLabel(category!),
-                        tradeCode: _tradeCode,
-                        tradeCodes: _trades.toList(),
-                        districtCode: _districtCode,
-                        regionCode: _regionCode,
-                        termsVersion: options!.termsVersion,
-                        skills: _skills.toList(),
-                        pending: _pending,
-                        areas: _areas.isNotEmpty
-                            ? _areas.toList()
-                            : [options.districts.where((d) => d.code == _districtCode).firstOrNull?.name ?? options.regions.where((r) => r.code == _regionCode).firstOrNull?.name ?? _districtCode],
-                        years: _years,
-                      )
-                    : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_options != null && !_ok) ...[
+                    RegistrationContinueHint(
+                      message:
+                          _missingRequirements.take(2).join(' · ') +
+                          (_missingRequirements.length > 2
+                              ? ' · +${_missingRequirements.length - 2} more'
+                              : ''),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  DjButton(
+                    'Continue',
+                    onPressed: _loading || options == null ? null : _continue,
+                  ),
+                ],
               ),
             ),
           ],

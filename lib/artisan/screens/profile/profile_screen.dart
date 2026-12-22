@@ -18,6 +18,7 @@ import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/artisan/screens/profile/my_skills_screen.dart';
+import 'package:djobs/core/auth/profile_photo.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
 
 /// My card, registry details, appearance and sign out.
@@ -56,6 +57,14 @@ class ProfileScreen extends StatelessWidget {
                 regId: me.regId,
                 tone: DJ.brandTeal,
               ),
+              const SizedBox(height: 12),
+              const ArtisanProfilePhotoCard(),
+              if (context.watch<AccountStore>().user != null &&
+                  me.pendingChange != null) ...[
+                const SizedBox(height: 12),
+                SectionLabel('Changes awaiting review'),
+                _PendingChange(change: me.pendingChange!, currentName: me.name),
+              ],
               const SizedBox(height: 10),
               Center(
                 child: Text(
@@ -132,10 +141,7 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: () => djPush(context, const EditWorkScreen()),
                 ),
                 const SizedBox(height: 10),
-                if (me.pendingChange != null) ...[
-                  _PendingChange(change: me.pendingChange!),
-                  const SizedBox(height: 10),
-                ] else
+                if (me.pendingChange == null)
                   DjButton(
                     'Change my name, Ghana Card or MoMo',
                     variant: BtnVariant.secondary,
@@ -149,11 +155,21 @@ class ProfileScreen extends StatelessWidget {
                                     .read<DjobsApi>()
                                     .getMyArtisanProfile())['artisan']
                                 as Json?;
-                        if (context.mounted)
-                          context.read<SessionStore>().setPendingChange(
-                            p?['pending_detail_change'] as Json?,
+                        if (p != null && context.mounted) {
+                          context.read<SessionStore>().updateFromServerProfile(
+                            p,
                           );
-                      } on ApiException catch (_) {}
+                        }
+                      } on ApiException catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            behavior: SnackBarBehavior.floating,
+                            backgroundColor: DJ.red,
+                            content: Text(e.detailForUi),
+                          ),
+                        );
+                      }
                     },
                   ),
                 const SizedBox(height: 10),
@@ -794,10 +810,12 @@ class _Appearance extends StatelessWidget {
   }
 }
 
-/// A name, Ghana Card or MoMo change waiting for D-JOBS staff, with a way to take it back.
 class _PendingChange extends StatefulWidget {
-  const _PendingChange({required this.change});
+  const _PendingChange({required this.change, required this.currentName});
+
   final Json change;
+  final String currentName;
+
   @override
   State<_PendingChange> createState() => _PendingChangeState();
 }
@@ -806,24 +824,34 @@ class _PendingChangeState extends State<_PendingChange> {
   bool _busy = false;
 
   Future<void> _withdraw() async {
+    final id = widget.change['id'];
+    if (id is! String || id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This request cannot be withdrawn right now. Refresh your profile and try again.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final r = await context.read<DjobsApi>().withdrawDetailChange(
-        '${widget.change['id']}',
-      );
+      final r = await context.read<DjobsApi>().withdrawDetailChange(id);
       if (!mounted) return;
       context.read<SessionStore>().setPendingChange(
         (r['artisan'] as Json?)?['pending_detail_change'] as Json?,
       );
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
             backgroundColor: DJ.red,
-            content: Text(e.message),
+            content: Text(e.detailForUi),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -831,46 +859,143 @@ class _PendingChangeState extends State<_PendingChange> {
 
   @override
   Widget build(BuildContext context) {
-    final p = (widget.change['proposed'] as Map?) ?? const {};
-    final parts = [
-      if (p['full_name'] != null) 'Name → ${p['full_name']}',
-      if (p['ghana_card_no'] != null) 'Ghana Card → ${p['ghana_card_no']}',
-      if (p['momo'] is Map) 'MoMo → ${(p['momo'] as Map)['number']}',
-    ];
+    final p = widget.change['proposed'] is Map
+        ? Map<String, dynamic>.from(widget.change['proposed'] as Map)
+        : const <String, dynamic>{};
+    final requestedName = p['full_name'] is String
+        ? (p['full_name'] as String).trim()
+        : '';
+    final cardNumber = p['ghana_card_no'] as String?;
+    final momo = p['momo'] is Map
+        ? Map<String, dynamic>.from(p['momo'] as Map)
+        : const <String, dynamic>{};
+    final momoNumber = momo['number'] as String?;
+    final title = requestedName.isNotEmpty
+        ? 'Name change request in review'
+        : 'Account detail request in review';
+
     return DjCard(
+      color: DJ.goldSoft,
+      border: Colors.transparent,
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Symbols.hourglass_top_rounded, color: DJ.gold, fill: 1),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Waiting for D-JOBS to approve',
-                  style: dj(14.5, weight: 750),
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: DJ.gold.withValues(alpha: .14),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  parts.join('\n'),
-                  style: dj(13, color: DJ.mute, height: 1.4),
+                alignment: Alignment.center,
+                child: Icon(
+                  Symbols.hourglass_top_rounded,
+                  color: DJ.goldInk,
+                  fill: 1,
                 ),
-                Text(
-                  'You’ll get an SMS when it’s done.',
-                  style: dj(12.5, color: DJ.mute),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: dj(14.5, weight: 750)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Submitted to D-JOBS for approval',
+                      style: dj(12.5, color: DJ.mute, height: 1.35),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: DJ.gold.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'IN REVIEW',
+                  style: dj(10.5, weight: 800, color: DJ.goldInk),
+                ),
+              ),
+            ],
           ),
-          TextButton(
+          if (requestedName.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _ChangeLine(label: 'Current name', value: widget.currentName),
+            const SizedBox(height: 6),
+            _ChangeLine(label: 'Requested name', value: requestedName),
+          ],
+          if (cardNumber != null && cardNumber.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _ChangeLine(label: 'Ghana Card', value: _maskGhanaCard(cardNumber)),
+          ],
+          if (momoNumber != null && momoNumber.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _ChangeLine(label: 'MoMo number', value: _maskPhone(momoNumber)),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            'Your current details stay active until approved. We’ll send you an SMS when there’s an update.',
+            style: dj(12.5, color: DJ.mute, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          DjButton(
+            _busy ? 'Withdrawing…' : 'Withdraw request',
+            height: 42,
+            variant: BtnVariant.secondary,
+            icon: Symbols.undo_rounded,
+            loading: _busy,
             onPressed: _busy ? null : _withdraw,
-            child: Text(_busy ? '…' : 'Withdraw'),
           ),
         ],
       ),
     );
   }
+
+  String _maskGhanaCard(String value) {
+    final parts = value.split('-');
+    return parts.length == 3
+        ? '${parts.first}-•••••••••-${parts.last}'
+        : _maskPhone(value);
+  }
+
+  String _maskPhone(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    final lastTwo = digits.length < 2
+        ? digits
+        : digits.substring(digits.length - 2);
+    return '••••••••$lastTwo';
+  }
+}
+
+class _ChangeLine extends StatelessWidget {
+  const _ChangeLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 112,
+        child: Text(label, style: dj(12.5, color: DJ.mute)),
+      ),
+      Expanded(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: dj(13, weight: 700),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The artisan's own rating and latest reviews, as customers see them.

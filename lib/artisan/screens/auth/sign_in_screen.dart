@@ -81,32 +81,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                       ),
                     ),
-                    Tap(
-                      onTap: () => setState(() {
-                        _email.text = 'kwame@djobs.gh';
-                        _pw.text = 'password';
-                      }),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: DJ.tealSoft, borderRadius: BorderRadius.circular(14)),
-                        child: Row(
-                          children: [
-                            PersonAvatar(id: 'kwame', initials: 'KM', size: 36),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Demo artisan · Kwame Mensah', style: dj(13.5, weight: 750, color: DJ.teal)),
-                                  Text('kwame@djobs.gh · password', style: dj(12.5, color: DJ.teal)),
-                                ],
-                              ),
-                            ),
-                            Text('Fill', style: dj(14, weight: 800, color: DJ.teal)),
-                          ],
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

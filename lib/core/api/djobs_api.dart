@@ -37,6 +37,51 @@ class DjobsApi {
   }
 
   Future<Json> getMe() => c.get('/me');
+  Future<Json> uploadMyPhoto(ApiFile photo) =>
+      c.post('/me/photo', files: [photo]);
+  Future<Json> removeMyPhoto() => c.delete('/me/photo');
+  Future<Json> withdrawMyPhotoChange() => c.delete('/me/photo-change');
+  Future<Json> getFaceCheck() => c.get('/me/face-check');
+  Future<Json> createFaceCheckSession({
+    required String purpose,
+    required String key,
+    String? ghanaCardNo,
+    String? fullName,
+  }) => c.post(
+    '/me/face-check/session',
+    body: {
+      'purpose': purpose,
+      'consent': '1',
+      if (ghanaCardNo != null && ghanaCardNo.isNotEmpty)
+        'ghana_card_no': ghanaCardNo,
+      if (fullName != null && fullName.isNotEmpty) 'full_name': fullName,
+    },
+    key: key,
+  );
+
+  Future<Json> submitFaceCheck({
+    required String purpose,
+    required String key,
+    ApiFile? selfie,
+    String? ghanaCardNo,
+    String? fullName,
+  }) {
+    final fields = {
+      'purpose': purpose,
+      'consent': '1',
+      if (selfie != null && ghanaCardNo != null && ghanaCardNo.isNotEmpty)
+        'ghana_card_no': ghanaCardNo,
+      if (selfie != null && fullName != null && fullName.isNotEmpty)
+        'full_name': fullName,
+    };
+    return c.post(
+      '/me/face-check',
+      body: selfie == null ? fields : null,
+      form: selfie == null ? null : fields,
+      files: selfie == null ? const [] : [selfie],
+      key: key,
+    );
+  }
 
   /// Save the account's name (required before POST /jobs when user.name_required is true).
   Future<Json> updateMe(Json body) => c.patch('/me', body: body);

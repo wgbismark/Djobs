@@ -20,6 +20,7 @@ import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/job_media.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/auth/face_check_screen.dart';
 import 'package:djobs/artisan/screens/profile/profile_screen.dart';
 import 'package:djobs/artisan/screens/shell.dart';
 import 'package:djobs/artisan/screens/jobs/job_sheets.dart';
@@ -34,97 +35,136 @@ class JobsScreen extends StatelessWidget {
     final me = context.watch<SessionStore>().me!;
     final j = w.job;
     final h = DateTime.now().hour;
-    final greet = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+    final greet = h < 12
+        ? 'Good morning'
+        : (h < 17 ? 'Good afternoon' : 'Good evening');
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: RefreshIndicator(color: DJ.teal,  onRefresh: () => refreshArtisan(context), child: ListView(
-physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 120),
-        children: [
-          _Header(greet: greet, w: w, me: me),
-          const SizedBox(height: 22),
-          if (j != null) ...[
-            const _Head('Current job'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 380),
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (c, a) => FadeTransition(
-                  opacity: a,
-                  child: SlideTransition(
-                    position: Tween(begin: const Offset(0, .05), end: Offset.zero).animate(a),
-                    child: c,
-                  ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey('${j.id}-${j.status}'),
-                  child: (j.status == ArtStatus.rated || j.status == ArtStatus.cancelled) ? _Finished(job: j) : ActiveJobCard(job: j),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (!w.online)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-              child: _Offline(onGoOnline: () => w.setOnline(true)),
-            )
-          else ...[
-            if ((w.liveError ?? w.locationError) != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: _LiveProblem(text: (w.liveError ?? w.locationError)!, onRetry: w.retryLive),
-              ),
-            _Head('Job posts near you', count: w.feed.length),
-            if (w.feed.isEmpty)
+      child: RefreshIndicator(
+        color: DJ.teal,
+        onRefresh: () => refreshArtisan(context),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 120),
+          children: [
+            _Header(greet: greet, w: w, me: me),
+            const SizedBox(height: 22),
+            if (j != null) ...[
+              const _Head('Current job'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: _Waiting(area: me.areas.isEmpty ? 'your area' : me.areas.join(', ')),
-              )
-            else
-              for (final (i, p) in w.feed.indexed)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: Rise(
-                    key: ValueKey(p.id),
-                    index: i,
-                    child: PostCard(job: p),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 380),
+                  switchInCurve: Curves.easeOutCubic,
+                  transitionBuilder: (c, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: const Offset(0, .05),
+                        end: Offset.zero,
+                      ).animate(a),
+                      child: c,
+                    ),
                   ),
-                ),
-          ],
-          if (w.done.isNotEmpty) ...[
-            const _Head('Recent jobs'),
-            for (final d in w.done.take(5))
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: DjCard(
-                  child: Row(
-                    children: [
-                      IconTile(categoryById(d.category).icon, size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(d.customer, style: dj(14.5, weight: 700)),
-                            Text('${d.id} · ${d.area}', style: dj(12.5, color: DJ.mute)),
-                          ],
-                        ),
-                      ),
-                      if (d.serverId != null) ...[
-                        SoftIconButton(Symbols.chat_rounded, size: 36, color: DJ.accent, onTap: () => djPush(context, ChatScreen(jobId: d.serverId!, me: 'artisan', other: d.customerCap, jobRef: d.serverRef))),
-                        const SizedBox(width: 8),
-                      ],
-                      Pill(d.status == ArtStatus.cancelled ? 'Call-out' : 'Paid', tone: d.status == ArtStatus.cancelled ? PillTone.gold : PillTone.teal),
-                    ],
+                  child: KeyedSubtree(
+                    key: ValueKey('${j.id}-${j.status}'),
+                    child:
+                        (j.status == ArtStatus.rated ||
+                            j.status == ArtStatus.cancelled)
+                        ? _Finished(job: j)
+                        : ActiveJobCard(job: j),
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+            ],
+            if (!w.online)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: _Offline(onGoOnline: () => w.setOnline(true)),
+              )
+            else ...[
+              if ((w.liveError ?? w.locationError) != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: _LiveProblem(
+                    text: (w.liveError ?? w.locationError)!,
+                    onRetry: w.retryLive,
+                  ),
+                ),
+              _Head('Job posts near you', count: w.feed.length),
+              if (w.feed.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _Waiting(
+                    area: me.areas.isEmpty ? 'your area' : me.areas.join(', '),
+                  ),
+                )
+              else
+                for (final (i, p) in w.feed.indexed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: Rise(
+                      key: ValueKey(p.id),
+                      index: i,
+                      child: PostCard(job: p),
+                    ),
+                  ),
+            ],
+            if (w.done.isNotEmpty) ...[
+              const _Head('Recent jobs'),
+              for (final d in w.done.take(5))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: DjCard(
+                    child: Row(
+                      children: [
+                        IconTile(categoryById(d.category).icon, size: 40),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(d.customer, style: dj(14.5, weight: 700)),
+                              Text(
+                                '${d.id} · ${d.area}',
+                                style: dj(12.5, color: DJ.mute),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (d.serverId != null) ...[
+                          SoftIconButton(
+                            Symbols.chat_rounded,
+                            size: 36,
+                            color: DJ.accent,
+                            onTap: () => djPush(
+                              context,
+                              ChatScreen(
+                                jobId: d.serverId!,
+                                me: 'artisan',
+                                other: d.customerCap,
+                                jobRef: d.serverRef,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Pill(
+                          d.status == ArtStatus.cancelled ? 'Call-out' : 'Paid',
+                          tone: d.status == ArtStatus.cancelled
+                              ? PillTone.gold
+                              : PillTone.teal,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
-      )),
+        ),
+      ),
     );
   }
 }
@@ -143,7 +183,10 @@ class _Head extends StatelessWidget {
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(color: DJ.gold, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(
+              color: DJ.gold,
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: Text('$count', style: dj(12.5, weight: 800, color: DJ.ink)),
           ),
         ],
@@ -165,7 +208,11 @@ class _Header extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(20, top + 12, 20, 20),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [DJ.heroA, DJ.heroB]),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [DJ.heroA, DJ.heroB],
+        ),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
       child: Column(
@@ -174,11 +221,19 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               Tap(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                ),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    PersonAvatar(id: me.id, initials: me.initials, tone: DJ.brandTeal, size: 46),
+                    PersonAvatar(
+                      id: me.id,
+                      photoUrl: me.photoUrl,
+                      initials: me.initials,
+                      tone: DJ.brandTeal,
+                      size: 46,
+                    ),
                     Positioned(
                       right: -1,
                       bottom: -1,
@@ -187,7 +242,9 @@ class _Header extends StatelessWidget {
                         width: 14,
                         height: 14,
                         decoration: BoxDecoration(
-                          color: w.online ? const Color(0xFF3DDC84) : DJ.cream.withValues(alpha: .5),
+                          color: w.online
+                              ? const Color(0xFF3DDC84)
+                              : DJ.cream.withValues(alpha: .5),
                           shape: BoxShape.circle,
                           border: Border.all(color: DJ.ink, width: 2.5),
                         ),
@@ -201,7 +258,14 @@ class _Header extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(greet, style: dj(13, weight: 600, color: DJ.cream.withValues(alpha: .65))),
+                    Text(
+                      greet,
+                      style: dj(
+                        13,
+                        weight: 600,
+                        color: DJ.cream.withValues(alpha: .65),
+                      ),
+                    ),
                     Row(
                       children: [
                         Flexible(
@@ -212,7 +276,12 @@ class _Header extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Icon(Symbols.verified_rounded, size: 18, fill: 1, color: DJ.gold),
+                        Icon(
+                          Symbols.verified_rounded,
+                          size: 18,
+                          fill: 1,
+                          color: DJ.gold,
+                        ),
                       ],
                     ),
                   ],
@@ -249,16 +318,36 @@ class _Header extends StatelessWidget {
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
                     child: w.online
-                        ? PulseDot(key: const ValueKey('on'), color: const Color(0xFF3DDC84), size: 8)
-                        : Icon(Symbols.do_not_disturb_on_rounded, key: const ValueKey('off'), size: 18, color: DJ.cream.withValues(alpha: .6)),
+                        ? PulseDot(
+                            key: const ValueKey('on'),
+                            color: const Color(0xFF3DDC84),
+                            size: 8,
+                          )
+                        : Icon(
+                            Symbols.do_not_disturb_on_rounded,
+                            key: const ValueKey('off'),
+                            size: 18,
+                            color: DJ.cream.withValues(alpha: .6),
+                          ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(w.online ? 'Online' : 'Offline', style: dj(15.5, weight: 800, color: DJ.cream)),
-                        Text(w.online ? 'Receiving jobs near you' : 'Not receiving new jobs', style: dj(12.5, color: DJ.cream.withValues(alpha: .6))),
+                        Text(
+                          w.online ? 'Online' : 'Offline',
+                          style: dj(15.5, weight: 800, color: DJ.cream),
+                        ),
+                        Text(
+                          w.online
+                              ? 'Receiving jobs near you'
+                              : 'Not receiving new jobs',
+                          style: dj(
+                            12.5,
+                            color: DJ.cream.withValues(alpha: .6),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -272,9 +361,23 @@ class _Header extends StatelessWidget {
             children: [
               _Stat(Symbols.payments_rounded, 'Today', cedi(w.earnedToday)),
               const SizedBox(width: 8),
-              _Stat(Symbols.star_rounded, 'Rating', w.real ? (me.rating == null ? 'New' : me.rating!.toStringAsFixed(1)) : '4.9'),
+              _Stat(
+                Symbols.star_rounded,
+                'Rating',
+                w.real
+                    ? (me.rating == null
+                          ? 'New'
+                          : me.rating!.toStringAsFixed(1))
+                    : '4.9',
+              ),
               const SizedBox(width: 8),
-              _Stat(Symbols.task_alt_rounded, 'Jobs', w.real ? '${me.jobsDone ?? 0}' : '${212 + w.done.where((d) => d.status == ArtStatus.rated).length}'),
+              _Stat(
+                Symbols.task_alt_rounded,
+                'Jobs',
+                w.real
+                    ? '${me.jobsDone ?? 0}'
+                    : '${212 + w.done.where((d) => d.status == ArtStatus.rated).length}',
+              ),
             ],
           ),
         ],
@@ -293,7 +396,10 @@ class _Switch extends StatelessWidget {
     width: 52,
     height: 32,
     padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(color: on ? const Color(0xFF34C759) : DJ.cream.withValues(alpha: .22), borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(
+      color: on ? const Color(0xFF34C759) : DJ.cream.withValues(alpha: .22),
+      borderRadius: BorderRadius.circular(16),
+    ),
     child: AnimatedAlign(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutBack,
@@ -304,7 +410,13 @@ class _Switch extends StatelessWidget {
         decoration: const BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 2))],
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 4,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
       ),
     ),
@@ -319,7 +431,10 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
     child: Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-      decoration: BoxDecoration(color: DJ.cream.withValues(alpha: .06), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: DJ.cream.withValues(alpha: .06),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
           Icon(icon, size: 18, color: DJ.gold, fill: 1),
@@ -334,7 +449,10 @@ class _Stat extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: dj(15, weight: 800, color: DJ.cream),
                 ),
-                Text(label, style: dj(11, color: DJ.cream.withValues(alpha: .55))),
+                Text(
+                  label,
+                  style: dj(11, color: DJ.cream.withValues(alpha: .55)),
+                ),
               ],
             ),
           ),
@@ -354,7 +472,13 @@ class _Offline extends StatelessWidget {
     padding: const EdgeInsets.all(24),
     child: Column(
       children: [
-        IconTile(Symbols.bedtime_rounded, size: 64, radius: 22, bg: DJ.sand, fg: DJ.mute),
+        IconTile(
+          Symbols.bedtime_rounded,
+          size: 64,
+          radius: 22,
+          bg: DJ.sand,
+          fg: DJ.mute,
+        ),
         const SizedBox(height: 14),
         Text('You’re offline', style: dj(18, weight: 800)),
         const SizedBox(height: 6),
@@ -364,7 +488,11 @@ class _Offline extends StatelessWidget {
           style: dj(14, color: DJ.mute, height: 1.45),
         ),
         const SizedBox(height: 18),
-        DjButton('Go online', icon: Symbols.power_settings_new_rounded, onPressed: onGoOnline),
+        DjButton(
+          'Go online',
+          icon: Symbols.power_settings_new_rounded,
+          onPressed: onGoOnline,
+        ),
       ],
     ),
   );
@@ -398,9 +526,15 @@ class _LiveProblemState extends State<_LiveProblem> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('You may be missing jobs', style: dj(14.5, weight: 800, color: DJ.goldInk)),
+                  Text(
+                    'You may be missing jobs',
+                    style: dj(14.5, weight: 800, color: DJ.goldInk),
+                  ),
                   const SizedBox(height: 2),
-                  Text(widget.text, style: dj(13, color: DJ.goldInk, height: 1.4)),
+                  Text(
+                    widget.text,
+                    style: dj(13, color: DJ.goldInk, height: 1.4),
+                  ),
                 ],
               ),
             ),
@@ -408,7 +542,9 @@ class _LiveProblemState extends State<_LiveProblem> {
         ),
         const SizedBox(height: 10),
         DjButton(
-          'Try again',
+          widget.text.startsWith('FACE_CHECK_IN_REVIEW')
+              ? 'Check status'
+              : 'Try again',
           height: 42,
           variant: BtnVariant.secondary,
           loading: _busy,
@@ -416,8 +552,24 @@ class _LiveProblemState extends State<_LiveProblem> {
               ? null
               : () async {
                   setState(() => _busy = true);
-                  await widget.onRetry();
-                  if (mounted) setState(() => _busy = false);
+                  try {
+                    final required = widget.text.startsWith(
+                      'FACE_CHECK_REQUIRED',
+                    );
+                    final inReview = widget.text.startsWith(
+                      'FACE_CHECK_IN_REVIEW',
+                    );
+                    if (required || inReview) {
+                      final canContinue = await openFaceCheck(
+                        context,
+                        FaceCheckPurpose.work,
+                      );
+                      if (!mounted || !canContinue) return;
+                    }
+                    await widget.onRetry();
+                  } finally {
+                    if (mounted) setState(() => _busy = false);
+                  }
                 },
         ),
       ],
@@ -432,8 +584,12 @@ class _Waiting extends StatefulWidget {
   State<_Waiting> createState() => _WaitingState();
 }
 
-class _WaitingState extends State<_Waiting> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
+class _WaitingState extends State<_Waiting>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  )..repeat();
   @override
   void dispose() {
     _c.dispose();
@@ -477,7 +633,11 @@ class DjMarkBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 54,
     height: 54,
-    decoration: BoxDecoration(color: DJ.brandNavy, shape: BoxShape.circle, boxShadow: DJ.floating),
+    decoration: BoxDecoration(
+      color: DJ.brandNavy,
+      shape: BoxShape.circle,
+      boxShadow: DJ.floating,
+    ),
     child: Icon(Symbols.handyman_rounded, color: DJ.gold, fill: 1),
   );
 }
@@ -502,7 +662,11 @@ class _Radar extends CustomPainter {
     }
     for (var i = 0; i < 3; i++) {
       final p = (t + i / 3) % 1;
-      canvas.drawCircle(c, r * p, Paint()..color = color.withValues(alpha: (1 - p) * .18));
+      canvas.drawCircle(
+        c,
+        r * p,
+        Paint()..color = color.withValues(alpha: (1 - p) * .18),
+      );
     }
     final sweep = Paint()
       ..shader = SweepGradient(
@@ -549,18 +713,33 @@ class _MediaStripState extends State<MediaStrip> {
             Container(
               width: 100,
               margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+              ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  SmartImage('assets/images/categories/${j.category}.jpg', fallback: StripedBox(dark: true, radius: 0)),
+                  SmartImage(
+                    'assets/images/categories/${j.category}.jpg',
+                    fallback: StripedBox(dark: true, radius: 0),
+                  ),
                   Container(color: Colors.black.withValues(alpha: .35)),
-                  Center(child: Icon(Symbols.play_circle_rounded, fill: 1, size: 32, color: Colors.white)),
+                  Center(
+                    child: Icon(
+                      Symbols.play_circle_rounded,
+                      fill: 1,
+                      size: 32,
+                      color: Colors.white,
+                    ),
+                  ),
                   Positioned(
                     right: 6,
                     bottom: 4,
-                    child: Text('0:${j.videoSec.toString().padLeft(2, '0')}', style: dj(11, weight: 700, color: Colors.white)),
+                    child: Text(
+                      '0:${j.videoSec.toString().padLeft(2, '0')}',
+                      style: dj(11, weight: 700, color: Colors.white),
+                    ),
                   ),
                 ],
               ),
@@ -570,18 +749,28 @@ class _MediaStripState extends State<MediaStrip> {
               width: 170,
               margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: Row(
                 children: [
                   IconBtn(
-                    _playing ? Symbols.pause_rounded : Symbols.play_arrow_rounded,
+                    _playing
+                        ? Symbols.pause_rounded
+                        : Symbols.play_arrow_rounded,
                     size: 36,
                     bg: DJ.gold,
                     color: DJ.ink,
                     fill: true,
                     onTap: () {
                       setState(() => _playing = !_playing);
-                      if (_playing) Future.delayed(const Duration(milliseconds: 2500), () => mounted ? setState(() => _playing = false) : null);
+                      if (_playing)
+                        Future.delayed(
+                          const Duration(milliseconds: 2500),
+                          () =>
+                              mounted ? setState(() => _playing = false) : null,
+                        );
                     },
                   ),
                   const SizedBox(width: 8),
@@ -599,14 +788,23 @@ class _MediaStripState extends State<MediaStrip> {
                                 height: 4 + (sin(i * 1.7)).abs() * 14,
                                 margin: const EdgeInsets.only(right: 2),
                                 decoration: BoxDecoration(
-                                  color: _playing && i < 9 ? DJ.gold : fg.withValues(alpha: .4),
+                                  color: _playing && i < 9
+                                      ? DJ.gold
+                                      : fg.withValues(alpha: .4),
                                   borderRadius: BorderRadius.circular(2),
                                 ),
                               ),
                           ],
                         ),
                         const SizedBox(height: 3),
-                        Text('Voice · 0:${j.voiceSec.toString().padLeft(2, '0')}', style: dj(11, weight: 650, color: fg.withValues(alpha: .7))),
+                        Text(
+                          'Voice · 0:${j.voiceSec.toString().padLeft(2, '0')}',
+                          style: dj(
+                            11,
+                            weight: 650,
+                            color: fg.withValues(alpha: .7),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -617,8 +815,14 @@ class _MediaStripState extends State<MediaStrip> {
             Container(
               width: 72,
               margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-              child: Icon(Symbols.image_rounded, color: fg.withValues(alpha: .5)),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                Symbols.image_rounded,
+                color: fg.withValues(alpha: .5),
+              ),
             ),
         ],
       ),
@@ -664,14 +868,19 @@ class ActiveJobCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 decoration: BoxDecoration(
                   color: DJ.tealSoft,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(DJ.rCard)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(DJ.rCard),
+                  ),
                 ),
                 child: Row(
                   children: [
                     PulseDot(color: DJ.teal, size: 7),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Text(_title(j), style: dj(15.5, weight: 800, color: DJ.teal)),
+                      child: Text(
+                        _title(j),
+                        style: dj(15.5, weight: 800, color: DJ.teal),
+                      ),
                     ),
                     Text(j.id, style: djMono(11.5, color: DJ.teal)),
                   ],
@@ -685,9 +894,19 @@ class ActiveJobCard extends StatelessWidget {
                     Row(
                       children: [
                         if (j.customerPhoto.isNotEmpty)
-                          PersonAvatar(id: j.customerPhoto, initials: j.customer[0], tone: DJ.gold, size: 48)
+                          PersonAvatar(
+                            id: j.id,
+                            photoUrl: j.customerPhoto,
+                            initials: j.customer[0],
+                            tone: DJ.gold,
+                            size: 48,
+                          )
                         else
-                          IconTile(Symbols.person_rounded, size: 48, radius: 24),
+                          IconTile(
+                            Symbols.person_rounded,
+                            size: 48,
+                            radius: 24,
+                          ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -710,10 +929,28 @@ class ActiveJobCard extends StatelessWidget {
                           color: DJ.teal,
                           iconSize: 20,
                           size: 40,
-                          onTap: j.serverId == null ? () {} : () => djPush(context, ChatScreen(jobId: j.serverId!, me: 'artisan', other: j.customerCap, jobRef: j.serverRef)),
+                          onTap: j.serverId == null
+                              ? () {}
+                              : () => djPush(
+                                  context,
+                                  ChatScreen(
+                                    jobId: j.serverId!,
+                                    me: 'artisan',
+                                    other: j.customerCap,
+                                    jobRef: j.serverRef,
+                                  ),
+                                ),
                         ),
                         const SizedBox(width: 6),
-                        IconBtn(Symbols.call_rounded, bg: DJ.navy, color: DJ.paper, iconSize: 20, size: 40, fill: true, onTap: () {}),
+                        IconBtn(
+                          Symbols.call_rounded,
+                          bg: DJ.navy,
+                          color: DJ.paper,
+                          iconSize: 20,
+                          size: 40,
+                          fill: true,
+                          onTap: () {},
+                        ),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -729,12 +966,19 @@ class ActiveJobCard extends StatelessWidget {
                                   duration: const Duration(milliseconds: 400),
                                   height: 5,
                                   margin: const EdgeInsets.only(right: 4),
-                                  decoration: BoxDecoration(color: i <= idx ? DJ.teal : DJ.sand, borderRadius: BorderRadius.circular(3)),
+                                  decoration: BoxDecoration(
+                                    color: i <= idx ? DJ.teal : DJ.sand,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
                                 ),
                                 const SizedBox(height: 5),
                                 Text(
                                   _steps[i].$2,
-                                  style: dj(10.5, weight: i == idx ? 800 : 550, color: i <= idx ? DJ.navy : DJ.faint),
+                                  style: dj(
+                                    10.5,
+                                    weight: i == idx ? 800 : 550,
+                                    color: i <= idx ? DJ.navy : DJ.faint,
+                                  ),
                                 ),
                               ],
                             ),
@@ -745,8 +989,15 @@ class ActiveJobCard extends StatelessWidget {
                     Row(
                       children: [
                         _Fact('Agreed fee', cedi(j.finalFee)),
-                        _Fact('In escrow', cedi(j.estimate + serviceFeeOn(j.estimate))),
-                        if (j.ride != null) _Fact('Ride', '${j.ride!.name} · ${cedi(j.ride!.fare)}'),
+                        _Fact(
+                          'In escrow',
+                          cedi(j.estimate + serviceFeeOn(j.estimate)),
+                        ),
+                        if (j.ride != null)
+                          _Fact(
+                            'Ride',
+                            '${j.ride!.name} · ${cedi(j.ride!.fare)}',
+                          ),
                       ],
                     ),
                   ],
@@ -758,22 +1009,48 @@ class ActiveJobCard extends StatelessWidget {
         const SizedBox(height: 12),
         ..._action(context, w, j),
         if (j.undo != null && j.serverId != null) _UndoBar(job: j),
-        if (j.serverId != null && (j.status == ArtStatus.accepted || j.status == ArtStatus.onWay) && j.canCancel)
+        if (j.serverId != null &&
+            (j.status == ArtStatus.accepted || j.status == ArtStatus.onWay) &&
+            j.canCancel)
           Center(
             child: Tap(
-              onTap: () => showDjSheet<void>(context, scroll: true, builder: (_) => const _ArtisanCancelSheet()),
-              child: Padding(padding: const EdgeInsets.all(10), child: Text('Can’t make it?', style: dj(14, weight: 750, color: DJ.red))),
+              onTap: () => showDjSheet<void>(
+                context,
+                scroll: true,
+                builder: (_) => const _ArtisanCancelSheet(),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  'Can’t make it?',
+                  style: dj(14, weight: 750, color: DJ.red),
+                ),
+              ),
             ),
           )
-        else if (j.serverId != null && const [ArtStatus.arrived, ArtStatus.revision, ArtStatus.inProgress].contains(j.status))
+        else if (j.serverId != null &&
+            const [
+              ArtStatus.arrived,
+              ArtStatus.revision,
+              ArtStatus.inProgress,
+            ].contains(j.status))
           Center(
             child: Tap(
               onTap: callSupport,
-              child: Padding(padding: const EdgeInsets.all(10), child: Text('Need to stop this job? Call D-JOBS support', style: dj(13.5, weight: 700, color: DJ.mute))),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  'Need to stop this job? Call D-JOBS support',
+                  style: dj(13.5, weight: 700, color: DJ.mute),
+                ),
+              ),
             ),
           ),
         const SizedBox(height: 14),
-        if (j.media.isNotEmpty) JobMediaStrip(media: j.media, height: 72) else if (j.serverId == null) MediaStrip(job: j, dark: false),
+        if (j.media.isNotEmpty)
+          JobMediaStrip(media: j.media, height: 72)
+        else if (j.serverId == null)
+          MediaStrip(job: j, dark: false),
         const SizedBox(height: 8),
         ReportButton(side: CaseSide.artisan, jobId: j.id),
       ],
@@ -784,7 +1061,8 @@ class ActiveJobCard extends StatelessWidget {
     ArtStatus.accepted => 'You got the job · head to ${j.customerFirst}',
     ArtStatus.onWay => 'On the way to ${j.customerFirst}',
     ArtStatus.arrived => 'Arrived · inspect the job',
-    ArtStatus.revision => 'Waiting for ${j.customerFirst} to approve the new fee',
+    ArtStatus.revision =>
+      'Waiting for ${j.customerFirst} to approve the new fee',
     ArtStatus.inProgress => 'Work in progress',
     ArtStatus.completed => 'Waiting for ${j.customerFirst} to confirm',
     _ => '',
@@ -794,15 +1072,34 @@ class ActiveJobCard extends StatelessWidget {
     switch (j.status) {
       case ArtStatus.accepted:
         return [
-          DjButton(w.busy ? 'Updating…' : 'Start travelling (own transport)', loading: w.busy, icon: Symbols.directions_walk_rounded, onPressed: w.busy ? null : () => _go(context, () => w.setOff())),
+          DjButton(
+            w.busy ? 'Updating…' : 'Start travelling (own transport)',
+            loading: w.busy,
+            icon: Symbols.directions_walk_rounded,
+            onPressed: w.busy ? null : () => _go(context, () => w.setOff()),
+          ),
           const SizedBox(height: 10),
-          DjButton('Book a partner ride', variant: BtnVariant.secondary, icon: Symbols.local_taxi_rounded, onPressed: w.busy ? null : () => showRideSheet(context)),
+          DjButton(
+            'Book a partner ride',
+            variant: BtnVariant.secondary,
+            icon: Symbols.local_taxi_rounded,
+            onPressed: w.busy ? null : () => showRideSheet(context),
+          ),
         ];
       case ArtStatus.onWay:
         return [
-          _Info(Symbols.near_me_rounded, 'Live location is shared with ${j.customerFirst} while you travel.'),
+          _Info(
+            Symbols.near_me_rounded,
+            'Live location is shared with ${j.customerFirst} while you travel.',
+          ),
           const SizedBox(height: 10),
-          DjButton(w.busy ? 'Checking your location…' : 'I’ve arrived', loading: w.busy, variant: BtnVariant.gold, icon: Symbols.where_to_vote_rounded, onPressed: w.busy ? null : () => _go(context, w.arrived)),
+          DjButton(
+            w.busy ? 'Checking your location…' : 'I’ve arrived',
+            loading: w.busy,
+            variant: BtnVariant.gold,
+            icon: Symbols.where_to_vote_rounded,
+            onPressed: w.busy ? null : () => _go(context, w.arrived),
+          ),
         ];
       case ArtStatus.arrived:
         return [
@@ -811,9 +1108,19 @@ class ActiveJobCard extends StatelessWidget {
             'Inspect the job. Confirm your estimate, or update the fee with a reason — ${j.customerFirst} must approve any change.',
           ),
           const SizedBox(height: 10),
-          DjButton(w.busy ? 'Updating…' : 'Confirm ₵${j.finalFee} & start work', loading: w.busy, icon: Symbols.play_arrow_rounded, onPressed: w.busy ? null : () => _go(context, w.confirmFeeAndStart)),
+          DjButton(
+            w.busy ? 'Updating…' : 'Confirm ₵${j.finalFee} & start work',
+            loading: w.busy,
+            icon: Symbols.play_arrow_rounded,
+            onPressed: w.busy ? null : () => _go(context, w.confirmFeeAndStart),
+          ),
           const SizedBox(height: 10),
-          DjButton('Update the fee', variant: BtnVariant.secondary, icon: Symbols.edit_rounded, onPressed: w.busy ? null : () => showFeeSheet(context, j)),
+          DjButton(
+            'Update the fee',
+            variant: BtnVariant.secondary,
+            icon: Symbols.edit_rounded,
+            onPressed: w.busy ? null : () => showFeeSheet(context, j),
+          ),
         ];
       case ArtStatus.revision:
         return [
@@ -828,7 +1135,10 @@ class ActiveJobCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('New fee ₵${j.revision!.fee} sent', style: dj(15, weight: 800)),
+                      Text(
+                        'New fee ₵${j.revision!.fee} sent',
+                        style: dj(15, weight: 800),
+                      ),
                       Text(
                         '“${j.revision!.reason}”',
                         maxLines: 2,
@@ -855,7 +1165,18 @@ class ActiveJobCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
           ],
-          DjButton(w.busy ? 'Updating…' : 'Complete job', loading: w.busy, variant: BtnVariant.gold, icon: Symbols.task_alt_rounded, onPressed: w.busy || w.completeBlocked || context.watch<CaseStore>().held(CaseSide.artisan, j.id) ? null : () => _go(context, w.complete)),
+          DjButton(
+            w.busy ? 'Updating…' : 'Complete job',
+            loading: w.busy,
+            variant: BtnVariant.gold,
+            icon: Symbols.task_alt_rounded,
+            onPressed:
+                w.busy ||
+                    w.completeBlocked ||
+                    context.watch<CaseStore>().held(CaseSide.artisan, j.id)
+                ? null
+                : () => _go(context, w.complete),
+          ),
           if (w.completeBlocked)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -867,7 +1188,12 @@ class ActiveJobCard extends StatelessWidget {
             ),
         ];
       case ArtStatus.completed:
-        return [_Info(Symbols.hourglass_top_rounded, 'Escrow is released to your wallet as soon as ${j.customerFirst} confirms and rates.')];
+        return [
+          _Info(
+            Symbols.hourglass_top_rounded,
+            'Escrow is released to your wallet as soon as ${j.customerFirst} confirms and rates.',
+          ),
+        ];
       default:
         return [];
     }
@@ -889,7 +1215,10 @@ class _UndoBarState extends State<_UndoBar> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
+    _tick = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => mounted ? setState(() {}) : null,
+    );
   }
 
   @override
@@ -912,7 +1241,13 @@ class _UndoBarState extends State<_UndoBar> {
     final err = await context.read<WorkStore>().undoStage();
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? 'Undone. ${widget.job.customerCap} sees the change.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          err ?? 'Undone. ${widget.job.customerCap} sees the change.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -920,7 +1255,8 @@ class _UndoBarState extends State<_UndoBar> {
     final until = widget.job.undoUntil;
     final left = until?.difference(DateTime.now());
     if (left == null || left.isNegative) return const SizedBox.shrink();
-    final mm = left.inMinutes, ss = (left.inSeconds % 60).toString().padLeft(2, '0');
+    final mm = left.inMinutes,
+        ss = (left.inSeconds % 60).toString().padLeft(2, '0');
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: DjButton(
@@ -938,7 +1274,13 @@ Future<void> _go(BuildContext context, Future<String?> Function() step) async {
   HapticFeedback.selectionClick();
   final err = await step();
   if (err != null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, backgroundColor: DJ.red, content: Text(err)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: DJ.red,
+        content: Text(err),
+      ),
+    );
   }
 }
 
@@ -951,7 +1293,12 @@ class _Fact extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: dj(11.5, color: DJ.mute)),
-        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: dj(15, weight: 800)),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: dj(15, weight: 800),
+        ),
       ],
     ),
   );
@@ -964,7 +1311,10 @@ class _Info extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: DJ.tealSoft, borderRadius: BorderRadius.circular(14)),
+    decoration: BoxDecoration(
+      color: DJ.tealSoft,
+      borderRadius: BorderRadius.circular(14),
+    ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -993,7 +1343,9 @@ class _Finished extends StatelessWidget {
         children: [
           PopIn(
             child: IconTile(
-              cancelled ? Symbols.event_busy_rounded : Symbols.celebration_rounded,
+              cancelled
+                  ? Symbols.event_busy_rounded
+                  : Symbols.celebration_rounded,
               size: 64,
               radius: 22,
               bg: cancelled ? DJ.goldSoft : DJ.tealSoft,
@@ -1001,26 +1353,44 @@ class _Finished extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Text(cancelled ? 'Customer cancelled' : 'Job done · ${cedi(p.net)} paid', textAlign: TextAlign.center, style: dj(20, weight: 850)),
+          Text(
+            cancelled ? 'Customer cancelled' : 'Job done · ${cedi(p.net)} paid',
+            textAlign: TextAlign.center,
+            style: dj(20, weight: 850),
+          ),
           const SizedBox(height: 4),
           Text(
-            cancelled ? 'You still get a call-out fee for coming out.' : '${job.customerCap} rated you ★★★★★',
+            cancelled
+                ? 'You still get a call-out fee for coming out.'
+                : '${job.customerCap} rated you ★★★★★',
             textAlign: TextAlign.center,
             style: dj(14, color: DJ.mute),
           ),
           const SizedBox(height: 16),
           if (cancelled) ...[
-            MoneyRow('Transport${job.ride != null ? ' · ${job.ride!.name}' : ''}', ghs(job.callout!.transport)),
-            if (job.callout!.inconvenience > 0) MoneyRow('Inconvenience', ghs(job.callout!.inconvenience)),
+            MoneyRow(
+              'Transport${job.ride != null ? ' · ${job.ride!.name}' : ''}',
+              ghs(job.callout!.transport),
+            ),
+            if (job.callout!.inconvenience > 0)
+              MoneyRow('Inconvenience', ghs(job.callout!.inconvenience)),
           ] else ...[
             MoneyRow('Labour (final fee)', ghs(p.labour)),
-            MoneyRow('D-JOBS commission (10%)', '– ${ghs(p.commission)}', muted: true),
+            MoneyRow(
+              'D-JOBS commission (10%)',
+              '– ${ghs(p.commission)}',
+              muted: true,
+            ),
           ],
-          if (p.materials > 0) MoneyRow('Materials recovered', '+ ${ghs(p.materials)}'),
+          if (p.materials > 0)
+            MoneyRow('Materials recovered', '+ ${ghs(p.materials)}'),
           DashedDivider(),
           MoneyRow('Paid to your wallet', ghs(p.net), strong: true),
           const SizedBox(height: 16),
-          DjButton('Back to requests', onPressed: () => context.read<WorkStore>().closeJob()),
+          DjButton(
+            'Back to requests',
+            onPressed: () => context.read<WorkStore>().closeJob(),
+          ),
         ],
       ),
     );
@@ -1035,27 +1405,63 @@ class MaterialsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = job.materials;
     if (m == null) return const SizedBox.shrink();
-    final (String title, String sub, String? cta, VoidCallback? onTap) = switch (m.status) {
-      MatStatus.estimate => ('Materials estimate sent', '${m.estId} · ${ghs(m.total)} · waiting for ${job.customerFirst}', null, null),
+    final (
+      String title,
+      String sub,
+      String? cta,
+      VoidCallback? onTap,
+    ) = switch (m.status) {
+      MatStatus.estimate => (
+        'Materials estimate sent',
+        '${m.estId} · ${ghs(m.total)} · waiting for ${job.customerFirst}',
+        null,
+        null,
+      ),
       MatStatus.approved => (
         'Estimate approved · go buy',
         'Buy at the named shop and capture the invoice.',
         'Capture purchase',
         () => showPurchaseSheet(context),
       ),
-      MatStatus.variance => ('Price check · waiting', 'Till price ${ghs(m.revised ?? 0)} is above the approved ${ghs(m.total)}.', null, null),
+      MatStatus.variance => (
+        'Price check · waiting',
+        'Till price ${ghs(m.revised ?? 0)} is above the approved ${ghs(m.total)}.',
+        null,
+        null,
+      ),
       MatStatus.purchased => (
         'Bought · ${ghs(m.total)}',
         'Invoice ${job.invoiceNo} captured. Record the delivery.',
         'Record delivery',
         () => showDeliverySheet(context),
       ),
-      MatStatus.delivered => ('Delivered to site', 'Check the items and confirm.', 'Confirm materials', () => showAttestSheet(context)),
-      MatStatus.confirmed => ('Waiting for payment', '${job.customerCap} pays materials + 2.5% fee.', null, null),
-      MatStatus.paid => ('Materials paid · ${ghs(m.total)}', 'Recovered in your payout.', null, null),
-      MatStatus.held => ('Order held · ${m.caseId}', 'Shop code didn’t validate. Support will contact you.', null, null),
+      MatStatus.delivered => (
+        'Delivered to site',
+        'Check the items and confirm.',
+        'Confirm materials',
+        () => showAttestSheet(context),
+      ),
+      MatStatus.confirmed => (
+        'Waiting for payment',
+        '${job.customerCap} pays materials + 2.5% fee.',
+        null,
+        null,
+      ),
+      MatStatus.paid => (
+        'Materials paid · ${ghs(m.total)}',
+        'Recovered in your payout.',
+        null,
+        null,
+      ),
+      MatStatus.held => (
+        'Order held · ${m.caseId}',
+        'Shop code didn’t validate. Support will contact you.',
+        null,
+        null,
+      ),
     };
-    final waiting = cta == null && m.status != MatStatus.paid && m.status != MatStatus.held;
+    final waiting =
+        cta == null && m.status != MatStatus.paid && m.status != MatStatus.held;
     final red = m.status == MatStatus.held || m.status == MatStatus.variance;
     return DjCard(
       border: red ? DJ.red : (cta != null ? DJ.gold : null),
@@ -1084,7 +1490,10 @@ class MaterialsPanel extends StatelessWidget {
               if (waiting) Spinner(size: 18, color: DJ.goldDeep),
             ],
           ),
-          if (cta != null) ...[const SizedBox(height: 12), DjButton(cta, height: 46, onPressed: onTap)],
+          if (cta != null) ...[
+            const SizedBox(height: 12),
+            DjButton(cta, height: 46, onPressed: onTap),
+          ],
         ],
       ),
     );
@@ -1104,7 +1513,12 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
   String? _error;
   Map<String, dynamic>? _count;
 
-  static const _reasons = ['I’m sick', 'Family emergency', 'Transport problem', 'I don’t have the right tools'];
+  static const _reasons = [
+    'I’m sick',
+    'Family emergency',
+    'Transport problem',
+    'I don’t have the right tools',
+  ];
 
   @override
   void dispose() {
@@ -1117,7 +1531,10 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
       _busy = true;
       _error = null;
     });
-    final err = await context.read<WorkStore>().cancelAsArtisan(_t.text.trim(), onCount: (c) => _count = c);
+    final err = await context.read<WorkStore>().cancelAsArtisan(
+      _t.text.trim(),
+      onCount: (c) => _count = c,
+    );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -1134,9 +1551,25 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: IconTile(paused ? Symbols.pause_circle_rounded : Symbols.event_busy_rounded, size: 64, radius: 32, iconSize: 30, fg: paused ? DJ.red : DJ.goldDeep, bg: paused ? DJ.redSoft : DJ.goldSoft, fill: true)),
+          Center(
+            child: IconTile(
+              paused
+                  ? Symbols.pause_circle_rounded
+                  : Symbols.event_busy_rounded,
+              size: 64,
+              radius: 32,
+              iconSize: 30,
+              fg: paused ? DJ.red : DJ.goldDeep,
+              bg: paused ? DJ.redSoft : DJ.goldSoft,
+              fill: true,
+            ),
+          ),
           const SizedBox(height: 14),
-          Text(paused ? 'Your account is paused' : 'Job cancelled', textAlign: TextAlign.center, style: djDisplay(24)),
+          Text(
+            paused ? 'Your account is paused' : 'Job cancelled',
+            textAlign: TextAlign.center,
+            style: djDisplay(24),
+          ),
           const SizedBox(height: 8),
           Text(
             paused
@@ -1157,7 +1590,10 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+            color: DJ.goldSoft,
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Text(
             'Every cancel counts. Your 3rd cancel within 30 days pauses your account until D-JOBS reviews it. The customer gets all their money back and the job goes to other artisans.',
             style: dj(13.5, color: DJ.goldInk, height: 1.45),
@@ -1167,16 +1603,34 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [for (final r in _reasons) DjChip(r, active: _t.text == r, onTap: () => setState(() => _t.text = r))],
+          children: [
+            for (final r in _reasons)
+              DjChip(
+                r,
+                active: _t.text == r,
+                onTap: () => setState(() => _t.text = r),
+              ),
+          ],
         ),
         const SizedBox(height: 10),
-        DjInput(controller: _t, hint: 'Tell the customer why (3 to 300 characters)', maxLines: 3, minLines: 2, onChanged: (_) => setState(() {})),
+        DjInput(
+          controller: _t,
+          hint: 'Tell the customer why (3 to 300 characters)',
+          maxLines: 3,
+          minLines: 2,
+          onChanged: (_) => setState(() {}),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(_error!, style: dj(13.5, color: DJ.red, height: 1.4)),
           if (_error!.contains('support')) ...[
             const SizedBox(height: 8),
-            DjButton('Call support · $supportNumber', icon: Symbols.call_rounded, variant: BtnVariant.secondary, onPressed: callSupport),
+            DjButton(
+              'Call support · $supportNumber',
+              icon: Symbols.call_rounded,
+              variant: BtnVariant.secondary,
+              onPressed: callSupport,
+            ),
           ],
         ],
         const SizedBox(height: 14),
@@ -1184,10 +1638,17 @@ class _ArtisanCancelSheetState extends State<_ArtisanCancelSheet> {
           'Cancel this job',
           variant: BtnVariant.danger,
           loading: _busy,
-          onPressed: _busy || _t.text.trim().length < 3 || _t.text.trim().length > 300 ? null : _go,
+          onPressed:
+              _busy || _t.text.trim().length < 3 || _t.text.trim().length > 300
+              ? null
+              : _go,
         ),
         const SizedBox(height: 6),
-        DjButton('Keep the job', variant: BtnVariant.ghost, onPressed: () => Navigator.pop(context)),
+        DjButton(
+          'Keep the job',
+          variant: BtnVariant.ghost,
+          onPressed: () => Navigator.pop(context),
+        ),
       ],
     );
   }

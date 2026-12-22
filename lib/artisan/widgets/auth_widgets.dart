@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import 'package:djobs/artisan/state/session_store.dart';
@@ -86,6 +87,32 @@ class ErrorBanner extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+class RegistrationContinueHint extends StatelessWidget {
+  const RegistrationContinueHint({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Symbols.info_rounded, size: 17, color: DJ.goldDeep),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'To continue: $message',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: dj(12, weight: 650, color: DJ.mute, height: 1.35),
+          ),
+        ),
+      ],
     ),
   );
 }

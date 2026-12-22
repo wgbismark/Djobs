@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:provider/provider.dart';
-import 'package:djobs/artisan/state/session_store.dart';
 import 'package:djobs/core/auth/sides.dart';
 import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/core/data/dummy_data.dart';
@@ -152,8 +151,6 @@ void _signIn(BuildContext context) => openSignIn(
   context,
   lead: 'Get verified once and receive jobs near you.',
   enter: enterArtisan,
-  demo: () => context.read<SessionStore>().signIn('kwame@djobs.gh', 'password'),
-  demoLabel: 'Look around as Kwame',
 );
 
 class _Glow extends StatelessWidget {

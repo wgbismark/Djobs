@@ -176,7 +176,6 @@ class Geo {
   /// Reverse geocode: what's at this pin? Uses the phone's own geocoder (free, no key);
   /// Google's Geocoding web service only as a fallback.
   static Future<Spot?> reverse(LatLng p) async {
-    if (!mapsOn) return null;
     try {
       final marks = await native.Geocoding().placemarkFromCoordinates(p.latitude, p.longitude).timeout(_t);
       if (marks.isNotEmpty) {
@@ -190,6 +189,7 @@ class Geo {
         if (line.isNotEmpty || area.isNotEmpty) return Spot(p, line, area);
       }
     } catch (_) {}
+    if (!mapsOn) return null;
     try {
       final r = await client
           .get(Uri.parse('https://maps.googleapis.com/maps/api/geocode/json?latlng=${p.latitude},${p.longitude}&language=en&key=$mapsKey'))

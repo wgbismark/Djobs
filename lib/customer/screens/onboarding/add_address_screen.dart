@@ -42,8 +42,8 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
   Timer? _debounce;
   String _session = _newSession();
   int _filled = 0; // bumps to flash the fields we fill in for you
-  bool _pinned = false; // a real pin was chosen on the map
   bool _locating = false;
+  LatLng? _selectedAt;
 
   static String _newSession() {
     final r = math.Random();
@@ -65,7 +65,7 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
     setState(() {
       if (s.line.isNotEmpty) _line.text = s.line;
       if (s.area.isNotEmpty) _area.text = s.area;
-      _pinned = true;
+      _selectedAt = s.at;
       _filled++;
     });
   }
@@ -105,22 +105,34 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
 
   void _say(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(m)));
 
-  // No Maps key (tests): keep the simple demo behaviour.
-  Future<void> _fakeLocation() async {
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
     setState(() => _locating = true);
-    await Future.delayed(Duration(milliseconds: 1100));
-    if (!mounted) return;
-    setState(() {
-      _locating = false;
-      _line.text = 'House 14, Lagos Avenue';
-      _area.text = 'East Legon, Accra';
-      _gps.text = 'GA-492-7731';
-      _filled++;
-    });
+    try {
+      final at = await currentSpot();
+      final spot = await Geo.reverse(at);
+      if (!mounted) return;
+      setState(() {
+        _selectedAt = at;
+        _line.text = spot?.line ?? '';
+        _area.text = spot?.area ?? '';
+        _gps.clear();
+        _filled++;
+      });
+      if (spot == null || spot.line.isEmpty || spot.area.isEmpty) {
+        _say('Location found. Add any missing house, street or area details.');
+      }
+    } catch (e) {
+      if (mounted) {
+        _say(e is String ? e : 'Couldn’t get your location. Check location access and try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   void _save() {
-    final at = _pinned ? _picker.currentState?.spot : (_auth.address?.lat != null ? _start : null);
+    final at = _selectedAt ?? (_auth.address?.lat != null ? _start : null);
     final a = Address(label: _label, line: _line.text.trim(), area: _area.text.trim(), gps: _gps.text.trim().toUpperCase(), lat: at?.latitude, lng: at?.longitude);
     if (widget.pickOnly) return Navigator.pop(context, a);
     _auth.saveAddress(a);
@@ -196,7 +208,7 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
                             right: 10,
                             bottom: 10,
                             child: Tap(
-                              onTap: _locating ? null : _fakeLocation,
+                              onTap: _locating ? null : _useCurrentLocation,
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                 decoration: BoxDecoration(color: DJ.white, borderRadius: BorderRadius.circular(10), boxShadow: DJ.floating),
@@ -220,7 +232,7 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
                         label: 'House / street',
                         child: DjInput(
                           controller: _line,
-                          hint: 'e.g. House 14, Lagos Avenue',
+                          hint: 'e.g. house number and street',
                           prefixIcon: Symbols.home_rounded,
                           onChanged: (_) => setState(() {}),
                         ),

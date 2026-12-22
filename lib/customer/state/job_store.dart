@@ -3,7 +3,8 @@ import 'dart:io' show File, FileSystemException;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
 import 'package:flutter/painting.dart' show Color;
 
 import 'package:djobs/core/api/api_client.dart';
@@ -38,7 +39,8 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     _live?.cancel();
     _live = events.listen((e) {
       final j = job;
-      if (j?.serverId == null || (e.jobId != null && e.jobId != j!.serverId)) return;
+      if (j?.serverId == null || (e.jobId != null && e.jobId != j!.serverId))
+        return;
       if (j!.status == JobStatus.open) {
         _syncOpen(j);
       } else {
@@ -54,7 +56,8 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
   Json? pendingPayment;
   Timer? _payPoll;
   final _paySince = Stopwatch();
-  bool get paymentWaiting => pendingPayment != null && !paymentFinal(pendingPayment!);
+  bool get paymentWaiting =>
+      pendingPayment != null && !paymentFinal(pendingPayment!);
 
   /// "Accept and pay" shows only while the request is open and no payment is waiting.
   bool get canPay => job?.status == JobStatus.open && !paymentWaiting;
@@ -100,7 +103,13 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     } else {
       final j = job;
       if (paymentOk(now) && j != null) await _syncOpen(j);
-      if (!paymentOk(now) && now['message'] != null) _notify(now['status'] == 'succeeded' ? 'Your money is being returned' : 'Payment didn’t go through', '${now['message']}');
+      if (!paymentOk(now) && now['message'] != null)
+        _notify(
+          now['status'] == 'succeeded'
+              ? 'Your money is being returned'
+              : 'Payment didn’t go through',
+          '${now['message']}',
+        );
     }
     notifyListeners();
   }
@@ -124,7 +133,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       final pending = d['pending_payment'] as Json?;
-      if (pending != null && !paymentFinal(pending) && pendingPayment?['id'] != pending['id']) _followPayment(pending);
+      if (pending != null &&
+          !paymentFinal(pending) &&
+          pendingPayment?['id'] != pending['id'])
+        _followPayment(pending);
       final n = (d['estimates_count'] as num?)?.toInt() ?? 0;
       if (n != j.serverEstimates) {
         j.serverEstimates = n;
@@ -170,11 +182,16 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       tone: const Color(0xFF1C6E74),
     );
     final fee = (((full['fee'] as num?) ?? 0) / 100).round();
-    final bid = j.bids.where((b) => b.artisanId == key).firstOrNull ?? Bid(key, fee, null, '');
+    final bid =
+        j.bids.where((b) => b.artisanId == key).firstOrNull ??
+        Bid(key, fee, null, '');
     if (j.status == JobStatus.open) accept(bid, 'MTN MoMo');
     pendingPayment = null;
     _payPoll?.cancel();
-    _notify('Booked', '${name.split(' ').first} is booked for ${j.serverRef}. Your money is held safely until the job is done.');
+    _notify(
+      'Booked',
+      '${name.split(' ').first} is booked for ${j.serverRef}. Your money is held safely until the job is done.',
+    );
     followLive();
   }
 
@@ -271,15 +288,21 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     try {
       for (final m in media.where((m) => m.uploadedId == null)) {
         final bytes = await File(m.path).readAsBytes();
-        final r = await a.uploadJobMedia(m.kind, ApiFile('file', m.name, bytes), seconds: m.kind == 'photo' ? null : m.seconds);
-        m.uploadedId = '${((r['media'] as Json?) ?? (r['data'] as Json?) ?? r)['id']}';
+        final r = await a.uploadJobMedia(
+          m.kind,
+          ApiFile('file', m.name, bytes),
+          seconds: m.kind == 'photo' ? null : m.seconds,
+        );
+        m.uploadedId =
+            '${((r['media'] as Json?) ?? (r['data'] as Json?) ?? r)['id']}';
         j.uploadDone++;
         notifyListeners();
       }
     } on ApiException catch (e) {
       j
         ..sending = false
-        ..serverError = 'Not sent: a photo, video or voice note didn’t upload. ${e.offline ? 'Check your data, then try again.' : e.message}';
+        ..serverError =
+            'Not sent: a photo, video or voice note didn’t upload. ${e.offline ? 'Check your data, then try again.' : e.message}';
       return notifyListeners();
     } on FileSystemException {
       j
@@ -292,10 +315,15 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       // from the description (POST /match/suggest) and send them with it.
       var skills = <String>[];
       try {
-        final m = await a.suggestMatch(desc.length > 1000 ? desc.substring(0, 1000) : desc, category: j.category, location: {'lat': at.latitude, 'lng': at.longitude});
+        final m = await a.suggestMatch(
+          desc.length > 1000 ? desc.substring(0, 1000) : desc,
+          category: j.category,
+          location: {'lat': at.latitude, 'lng': at.longitude},
+        );
         skills = [
           for (final s in (m['skills'] as List? ?? const []).whereType<Json>())
-            if (s['category'] == null || s['category'] == j.category) '${s['code']}',
+            if (s['category'] == null || s['category'] == j.category)
+              '${s['code']}',
         ].take(5).toList();
       } on ApiException catch (_) {}
       final r = await a.requestJob({
@@ -304,7 +332,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         'description': desc.length > 1000 ? desc.substring(0, 1000) : desc,
         'address': address == null ? area : '${address.line}, ${address.area}',
         'area': area.length > 80 ? area.substring(0, 80) : area,
-        'location': {'lat': (j..lat = at.latitude).lat, 'lng': (j..lng = at.longitude).lng},
+        'location': {
+          'lat': (j..lat = at.latitude).lat,
+          'lng': (j..lng = at.longitude).lng,
+        },
         if (media.isNotEmpty) 'media': [for (final m in media) m.uploadedId],
         'urgency': switch (j.urgency) {
           'As soon as possible' => 'now',
@@ -318,10 +349,21 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         ..serverRef = d['ref'] as String?
         ..serverEstimates = (d['estimates_count'] as num?)?.toInt() ?? 0
         ..serverError = null;
-      _notify('Sent to D-JOBS', 'Request ${j.serverRef ?? ''} is live. Verified artisans nearby can now send estimates.');
+      _notify(
+        'Sent to D-JOBS',
+        'Request ${j.serverRef ?? ''} is live. Verified artisans nearby can now send estimates.',
+      );
       _watch(j);
     } on ApiException catch (e) {
-      j.serverError = e.offline ? 'Not sent: no connection. Check your data, then try again.' : 'Not sent: ${e.message}';
+      j.serverError = e.offline
+          ? 'Not sent: no connection. Check your data, then try again.'
+          : e.code == 'FACE_CHECK_REQUIRED'
+          ? 'FACE_CHECK_REQUIRED: ${e.message}'
+          : e.code == 'FACE_CHECK_IN_REVIEW'
+          ? 'FACE_CHECK_IN_REVIEW: ${e.message}'
+          : e.code == 'FACE_CHECK_REFUSED'
+          ? 'FACE_CHECK_REFUSED: ${e.message}'
+          : 'Not sent: ${e.message}';
     } finally {
       j.sending = false;
       notifyListeners();
@@ -345,9 +387,14 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         final r = await api!.cancelJob(sid, reason: reason);
         final d = (r['data'] as Json?) ?? r;
         final refunds = (d['refunds'] as List? ?? const []).whereType<Json>();
-        if (refunds.isNotEmpty) j.refund = refunds.map((x) => ((x['amount'] as num?) ?? 0) / 100).fold<double>(0, (a, b) => a + b);
+        if (refunds.isNotEmpty)
+          j.refund = refunds
+              .map((x) => ((x['amount'] as num?) ?? 0) / 100)
+              .fold<double>(0, (a, b) => a + b);
       } on ApiException catch (e) {
-        return e.offline ? 'No connection. Check your data, then try again.' : e.message;
+        return e.offline
+            ? 'No connection. Check your data, then try again.'
+            : e.message;
       }
     }
     _poll?.cancel();
@@ -357,7 +404,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       j.status = JobStatus.cancelled;
       j.cancelledBy = 'customer';
       _clearTimers();
-      _notify('Request cancelled', '${j.serverRef ?? j.id} is withdrawn. Nobody was charged.');
+      _notify(
+        'Request cancelled',
+        '${j.serverRef ?? j.id} is withdrawn. Nobody was charged.',
+      );
       notifyListeners();
       return null;
     }
@@ -367,10 +417,17 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
 
   /// "Edit": the API can't change a request, so the old one is withdrawn (free while no
   /// artisan is booked) and the changed one goes out as a new request.
-  Future<String?> editAndResend({required String desc, required String urgency, required List<DraftMedia> media, Address? address}) async {
+  Future<String?> editAndResend({
+    required String desc,
+    required String urgency,
+    required List<DraftMedia> media,
+    Address? address,
+  }) async {
     final j = job;
-    if (j == null || j.status != JobStatus.open) return 'Only a request still waiting for estimates can be edited.';
-    if (paymentWaiting) return 'A payment is waiting. Finish or close it first.';
+    if (j == null || j.status != JobStatus.open)
+      return 'Only a request still waiting for estimates can be edited.';
+    if (paymentWaiting)
+      return 'A payment is waiting. Finish or close it first.';
     final err = await cancelBooking(reason: 'Edited by the customer');
     if (err != null) return err;
     draftCategory = j.category;
@@ -378,8 +435,12 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       desc: desc,
       urgency: urgency,
       photos: media.where((m) => m.kind == 'photo').length,
-      voice: media.where((m) => m.kind == 'voice').fold(0, (a, m) => a + m.seconds),
-      video: media.where((m) => m.kind == 'video').fold(0, (a, m) => a + m.seconds),
+      voice: media
+          .where((m) => m.kind == 'voice')
+          .fold(0, (a, m) => a + m.seconds),
+      video: media
+          .where((m) => m.kind == 'video')
+          .fold(0, (a, m) => a + m.seconds),
       address: address,
       media: media,
     );
@@ -397,7 +458,11 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
   void _watch(Job j) {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (api == null || j.serverId == null || job != j || j.status != JobStatus.open) return _poll?.cancel();
+      if (api == null ||
+          j.serverId == null ||
+          job != j ||
+          j.status != JobStatus.open)
+        return _poll?.cancel();
       _syncOpen(j);
     });
   }
@@ -410,10 +475,17 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final a = api, id = j.serverId;
     if (a == null || id == null) return;
     // Withdrawn estimates are no longer on offer.
-    final rows = ((await a.listEstimates(id))['data'] as List? ?? const []).whereType<Json>().where((e) => e['status'] != 'withdrawn').toList();
-    final keep = {for (final e in rows) 'live:${(e['artisan'] as Json?)?['id'] ?? e['id']}'};
+    final rows = ((await a.listEstimates(id))['data'] as List? ?? const [])
+        .whereType<Json>()
+        .where((e) => e['status'] != 'withdrawn')
+        .toList();
+    final keep = {
+      for (final e in rows) 'live:${(e['artisan'] as Json?)?['id'] ?? e['id']}',
+    };
     final before = j.bids.length;
-    j.bids.removeWhere((b) => b.artisanId.startsWith('live:') && !keep.contains(b.artisanId));
+    j.bids.removeWhere(
+      (b) => b.artisanId.startsWith('live:') && !keep.contains(b.artisanId),
+    );
     if (j.bids.length != before) notifyListeners();
     if (rows.isEmpty) return;
     _clearTimers(); // no more demo estimates
@@ -428,10 +500,20 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         // The artisan changed their price or note (PUT /jobs/{job}/estimates/mine).
         final old = j.bids[at];
         if (old.estimate != amount || old.note != e['note']) {
-          j.bids[at] = Bid(key, amount, e['note'] as String?, old.eta, serviceFee: _cedis(e['service_fee']), total: _cedis(e['total']));
+          j.bids[at] = Bid(
+            key,
+            amount,
+            e['note'] as String?,
+            old.eta,
+            serviceFee: _cedis(e['service_fee']),
+            total: _cedis(e['total']),
+          );
           liveChanged.add(key);
           notifyListeners();
-          _notify('Estimate changed', '${liveArtisans[key]?.first ?? 'An artisan'} changed their estimate to ₵$amount.');
+          _notify(
+            'Estimate changed',
+            '${liveArtisans[key]?.first ?? 'An artisan'} changed their estimate to ₵$amount.',
+          );
         }
         continue;
       }
@@ -444,7 +526,9 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         rating: ((w['rating'] as num?) ?? 0).toDouble(),
         jobs: (w['jobs_count'] as num?)?.toInt() ?? 0,
         years: (w['years_experience'] as num?)?.toInt() ?? 1,
-        area: e['distance_m'] == null ? 'Nearby' : '${((e['distance_m'] as num) / 1000).toStringAsFixed(1)} km away',
+        area: e['distance_m'] == null
+            ? 'Nearby'
+            : '${((e['distance_m'] as num) / 1000).toStringAsFixed(1)} km away',
         regId: '${w['registry_id'] ?? ''}',
         tone: const Color(0xFF1C6E74),
         skills: [for (final s in (w['skills'] as List? ?? const [])) '$s'],
@@ -454,10 +538,24 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       final photo = (w['photo_url'] ?? e['photo_url']) as String?;
       if (photo != null) livePhotos[key] = photo;
       if (e['pro'] == true) livePro.add(key);
-      if (e['distance_m'] is num) liveDistance[key] = (e['distance_m'] as num).toInt();
+      if (e['distance_m'] is num)
+        liveDistance[key] = (e['distance_m'] as num).toInt();
       final eta = (e['eta_minutes'] as num?)?.toInt();
-      j.bids.insert(0, Bid(key, ((e['amount'] as num?) ?? 0) ~/ 100, e['note'] as String?, eta == null ? 'Ready when you are' : 'Can come in $eta min', serviceFee: _cedis(e['service_fee']), total: _cedis(e['total'])));
-      _notify('New estimate', '${name.split(' ').first} sent an estimate of ₵${((e['amount'] as num?) ?? 0) ~/ 100}.');
+      j.bids.insert(
+        0,
+        Bid(
+          key,
+          ((e['amount'] as num?) ?? 0) ~/ 100,
+          e['note'] as String?,
+          eta == null ? 'Ready when you are' : 'Can come in $eta min',
+          serviceFee: _cedis(e['service_fee']),
+          total: _cedis(e['total']),
+        ),
+      );
+      _notify(
+        'New estimate',
+        '${name.split(' ').first} sent an estimate of ₵${((e['amount'] as num?) ?? 0) ~/ 100}.',
+      );
     }
   }
 
@@ -468,7 +566,12 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final j = job!;
     final Json r;
     try {
-      r = await api!.acceptEstimate(j.serverId!, liveEstimates[b.artisanId]!, w, key: key);
+      r = await api!.acceptEstimate(
+        j.serverId!,
+        liveEstimates[b.artisanId]!,
+        w,
+        key: key,
+      );
     } on ApiException catch (e) {
       if (e.status != 409) rethrow;
       // 409: a payment is still waiting on the phone (keep polling it), or the job moved on.
@@ -495,7 +598,9 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         j.cancelledBy = d['cancelled_by'] as String?;
         _pins(j, d);
         // The artisan backed out: the money is refunded and the request goes out again.
-        if (d['status'] == 'cancelled' && j.cancelledBy == 'artisan' && d['reposted_as'] != null) {
+        if (d['status'] == 'cancelled' &&
+            j.cancelledBy == 'artisan' &&
+            d['reposted_as'] != null) {
           await _moveToRepost(j, '${d['reposted_as']}');
           return;
         }
@@ -514,16 +619,30 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
           final back = s.index < j.status.index && s != JobStatus.cancelled;
           j.status = s;
           if (back) {
-            _notify('${artisan?.first ?? 'Your artisan'} undid a step', '${j.serverRef ?? ''}: the job is back to “${switch (s) { JobStatus.accepted => 'Booked', JobStatus.onWay => 'On the way', JobStatus.arrived => 'Arrived', JobStatus.inProgress => 'Work in progress', _ => 'an earlier step' }}”.');
+            _notify(
+              '${artisan?.first ?? 'Your artisan'} undid a step',
+              '${j.serverRef ?? ''}: the job is back to “${switch (s) {
+                JobStatus.accepted => 'Booked',
+                JobStatus.onWay => 'On the way',
+                JobStatus.arrived => 'Arrived',
+                JobStatus.inProgress => 'Work in progress',
+                _ => 'an earlier step',
+              }}”.',
+            );
             notifyListeners();
             return;
           }
           _notify(switch (s) {
-            JobStatus.onWay => '${artisan?.first ?? 'Your artisan'} is on the way',
-            JobStatus.arrived => '${artisan?.first ?? 'Your artisan'} has arrived',
+            JobStatus.onWay =>
+              '${artisan?.first ?? 'Your artisan'} is on the way',
+            JobStatus.arrived =>
+              '${artisan?.first ?? 'Your artisan'} has arrived',
             JobStatus.inProgress => 'Work has started',
             JobStatus.completed => 'Job done: please confirm',
-            JobStatus.cancelled => j.cancelledBy == 'staff' ? 'D-JOBS cancelled this job' : 'Job cancelled',
+            JobStatus.cancelled =>
+              j.cancelledBy == 'staff'
+                  ? 'D-JOBS cancelled this job'
+                  : 'Job cancelled',
             _ => 'Booking updated',
           }, '${j.serverRef ?? ''}');
           notifyListeners();
@@ -543,25 +662,33 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     _refreshActive = null;
     try {
       final d = ((await api!.getJob(newId))['data'] as Json?) ?? {};
-      final j = Job(
-        id: '${d['ref'] ?? old.id}',
-        category: '${d['category'] ?? old.category}',
-        desc: '${d['description'] ?? old.desc}',
-        urgency: old.urgency,
-        postedAt: DateTime.tryParse('${d['created_at']}') ?? DateTime.now(),
-      )
-        ..real = true
-        ..serverId = newId
-        ..serverRef = '${d['ref'] ?? ''}'
-        ..repostedFrom = old.serverRef;
+      final j =
+          Job(
+              id: '${d['ref'] ?? old.id}',
+              category: '${d['category'] ?? old.category}',
+              desc: '${d['description'] ?? old.desc}',
+              urgency: old.urgency,
+              postedAt:
+                  DateTime.tryParse('${d['created_at']}') ?? DateTime.now(),
+            )
+            ..real = true
+            ..serverId = newId
+            ..serverRef = '${d['ref'] ?? ''}'
+            ..repostedFrom = old.serverRef;
       history.insert(0, old..status = JobStatus.cancelled);
       job = j;
-      _notify('Your artisan cancelled', 'You’ll get all your money back. We’ve sent your request to other artisans nearby as ${j.serverRef}.');
+      _notify(
+        'Your artisan cancelled',
+        'You’ll get all your money back. We’ve sent your request to other artisans nearby as ${j.serverRef}.',
+      );
       notifyListeners();
       _watch(j);
     } on ApiException {
       old.status = JobStatus.cancelled;
-      _notify('Your artisan cancelled', 'You’ll get all your money back. Your request has gone out to other artisans.');
+      _notify(
+        'Your artisan cancelled',
+        'You’ll get all your money back. Your request has gone out to other artisans.',
+      );
       notifyListeners();
     }
   }
@@ -571,8 +698,12 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final a = api;
     if (a == null || !await a.c.signedIn) return;
     try {
-      final rows = ((await a.listMyJobs())['data'] as List? ?? const []).whereType<Json>().toList();
-      final d = rows.where((r) => !const ['rated', 'cancelled'].contains(r['status'])).firstOrNull;
+      final rows = ((await a.listMyJobs())['data'] as List? ?? const [])
+          .whereType<Json>()
+          .toList();
+      final d = rows
+          .where((r) => !const ['rated', 'cancelled'].contains(r['status']))
+          .firstOrNull;
       if (d == null) return;
       await follow(d);
     } on ApiException {
@@ -588,21 +719,23 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     if (job?.serverId == d['id']) return;
     try {
       _clearTimers();
-      final j = Job(
-        id: '${d['ref']}',
-        category: '${d['category'] ?? 'handyman'}',
-        desc: '${d['description'] ?? ''}',
-        urgency: switch (d['urgency']) {
-          'now' => 'As soon as possible',
-          'today' => 'Today',
-          _ => 'This week',
-        },
-        postedAt: DateTime.tryParse('${d['created_at']}') ?? DateTime.now(),
-      )
-        ..real = true
-        ..serverId = '${d['id']}'
-        ..serverRef = '${d['ref']}'
-        ..serverEstimates = (d['estimates_count'] as num?)?.toInt() ?? 0;
+      final j =
+          Job(
+              id: '${d['ref']}',
+              category: '${d['category'] ?? 'handyman'}',
+              desc: '${d['description'] ?? ''}',
+              urgency: switch (d['urgency']) {
+                'now' => 'As soon as possible',
+                'today' => 'Today',
+                _ => 'This week',
+              },
+              postedAt:
+                  DateTime.tryParse('${d['created_at']}') ?? DateTime.now(),
+            )
+            ..real = true
+            ..serverId = '${d['id']}'
+            ..serverRef = '${d['ref']}'
+            ..serverEstimates = (d['estimates_count'] as num?)?.toInt() ?? 0;
       job = j;
       if (d['status'] == 'open') {
         await _loadEstimates(j);
@@ -618,7 +751,15 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Job submit({required String desc, required String urgency, required int photos, required int voice, required int video, Address? address, List<DraftMedia> media = const []}) {
+  Job submit({
+    required String desc,
+    required String urgency,
+    required int photos,
+    required int voice,
+    required int video,
+    Address? address,
+    List<DraftMedia> media = const [],
+  }) {
     _clearTimers();
     _media = [...media];
     final m = matchJob(desc);
@@ -675,7 +816,8 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
 
   // ───────── SIM artisan steps ─────────
 
-  Artisan? get artisan => job?.artisanId == null ? null : artisanById(job!.artisanId!);
+  Artisan? get artisan =>
+      job?.artisanId == null ? null : artisanById(job!.artisanId!);
 
   void _simSetOff() {
     final j = job;
@@ -690,7 +832,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final j = job;
     if (j == null || j.status != JobStatus.onWay) return;
     j.status = JobStatus.arrived;
-    _notify('Arrived', '${artisan!.first} has arrived and is inspecting the job.');
+    _notify(
+      'Arrived',
+      '${artisan!.first} has arrived and is inspecting the job.',
+    );
     if (autoPlay) _after(5000, _simRevise);
   }
 
@@ -698,18 +843,35 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final j = job;
     if (j == null || j.status != JobStatus.arrived) return;
     final newFee = j.finalFee + 80;
-    j.revision = FeeRevision(newFee, 'The trap joint is cracked and a 1 m section of waste pipe needs replacing. Extra hour of work.');
+    j.revision = FeeRevision(
+      newFee,
+      'The trap joint is cracked and a 1 m section of waste pipe needs replacing. Extra hour of work.',
+    );
     j.status = JobStatus.revision;
-    _notify('Fee update to approve', '${artisan!.first} updated the fee to ₵$newFee. Approve to start work.');
+    _notify(
+      'Fee update to approve',
+      '${artisan!.first} updated the fee to ₵$newFee. Approve to start work.',
+    );
   }
 
   void _simMaterialsEstimate() {
     final j = job;
-    if (j == null || j.status != JobStatus.inProgress || j.materials != null) return;
+    if (j == null || j.status != JobStatus.inProgress || j.materials != null)
+      return;
     final items = const [MatItem('p2', 1), MatItem('p1', 2), MatItem('p3', 1)];
-    final total = items.fold<double>(0, (s, it) => s + productById(it.productId).price * it.qty);
-    j.materials = Materials(estId: 'EST-${4100 + _rand.nextInt(800)}', items: items, total: total);
-    _notify('Materials estimate', '${artisan!.first} listed materials · ₵${total.toInt()}. Nothing charged until delivery.');
+    final total = items.fold<double>(
+      0,
+      (s, it) => s + productById(it.productId).price * it.qty,
+    );
+    j.materials = Materials(
+      estId: 'EST-${4100 + _rand.nextInt(800)}',
+      items: items,
+      total: total,
+    );
+    _notify(
+      'Materials estimate',
+      '${artisan!.first} listed materials · ₵${total.toInt()}. Nothing charged until delivery.',
+    );
   }
 
   void _simPurchase() {
@@ -719,11 +881,17 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     if (simPriceUp) {
       m.revised = r2(m.total * 1.15 + 5);
       m.status = MatStatus.variance;
-      _notify('Price change to approve', 'The shop price went up. ${artisan!.first} can’t buy until you approve.');
+      _notify(
+        'Price change to approve',
+        'The shop price went up. ${artisan!.first} can’t buy until you approve.',
+      );
       return;
     }
     m.status = MatStatus.purchased;
-    _notify('Materials bought', '${artisan!.first} is bringing them to you. You pay after delivery.');
+    _notify(
+      'Materials bought',
+      '${artisan!.first} is bringing them to you. You pay after delivery.',
+    );
     if (autoPlay) _after(4500, _simDeliver);
   }
 
@@ -731,7 +899,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final m = job?.materials;
     if (m == null || m.status != MatStatus.purchased) return;
     m.status = MatStatus.delivered;
-    _notify('Materials delivered', '${artisan!.first} is checking the items now.');
+    _notify(
+      'Materials delivered',
+      '${artisan!.first} is checking the items now.',
+    );
     if (autoPlay) _after(3500, _simConfirmMaterials);
   }
 
@@ -739,14 +910,18 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     final m = job?.materials;
     if (m == null || m.status != MatStatus.delivered) return;
     m.status = MatStatus.confirmed;
-    _notify('Payment now due', '${artisan!.first} confirmed the materials. Tap to pay.');
+    _notify(
+      'Payment now due',
+      '${artisan!.first} confirmed the materials. Tap to pay.',
+    );
   }
 
   void _simComplete() {
     final j = job;
     if (j == null || j.status != JobStatus.inProgress) return;
     final ms = j.materials?.status;
-    if (ms != null && ms != MatStatus.paid && ms != MatStatus.held) return; // spec: complete blocked
+    if (ms != null && ms != MatStatus.paid && ms != MatStatus.held)
+      return; // spec: complete blocked
     j.status = JobStatus.completed;
     _notify('Marked complete', 'Please confirm and rate the job.');
   }
@@ -767,8 +942,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         if (m == null) return 'Artisan sends materials estimate';
         if (m.status == MatStatus.approved) return 'Artisan buys materials';
         if (m.status == MatStatus.purchased) return 'Materials delivered';
-        if (m.status == MatStatus.delivered) return 'Artisan confirms materials';
-        if (m.status == MatStatus.paid || m.status == MatStatus.held) return 'Artisan marks job complete';
+        if (m.status == MatStatus.delivered)
+          return 'Artisan confirms materials';
+        if (m.status == MatStatus.paid || m.status == MatStatus.held)
+          return 'Artisan marks job complete';
         return null;
       default:
         return null;
@@ -860,7 +1037,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     if (!m.codeMatched) {
       m.status = MatStatus.held;
       m.caseId = 'DJ-${4400 + _rand.nextInt(99)}';
-      _notify('Payment held', 'We couldn’t validate the shop. You have not been charged.');
+      _notify(
+        'Payment held',
+        'We couldn’t validate the shop. You have not been charged.',
+      );
     } else {
       m.status = MatStatus.paid;
     }
@@ -870,7 +1050,10 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
 
   void cancel() {
     final sid = job?.serverId;
-    if (sid != null) api?.cancelJob(sid, reason: 'Cancelled in the app').catchError((_) => <String, dynamic>{});
+    if (sid != null)
+      api
+          ?.cancelJob(sid, reason: 'Cancelled in the app')
+          .catchError((_) => <String, dynamic>{});
     _cancelLocal();
   }
 

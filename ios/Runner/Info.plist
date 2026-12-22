@@ -71,7 +71,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>D-JOBS records voice notes you send in a job chat.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>D-JOBS uses the camera for photos of the job and your documents.</string>
+	<string>D-JOBS uses the camera for live face checks, job photos, and identity documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>D-JOBS lets you choose photos of the job and your documents.</string>
 	<key>GMSApiKey</key>

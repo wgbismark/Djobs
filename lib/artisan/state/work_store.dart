@@ -14,10 +14,28 @@ import 'package:djobs/core/data/rules.dart';
 
 const varPct = 0.10, varAbs = 100;
 
-enum ArtStatus { request, bidSent, accepted, onWay, arrived, revision, inProgress, completed, rated, cancelled }
+enum ArtStatus {
+  request,
+  bidSent,
+  accepted,
+  onWay,
+  arrived,
+  revision,
+  inProgress,
+  completed,
+  rated,
+  cancelled,
+}
 
 class ArtJob {
-  final String id, customer, customerPhoto, area, address, category, desc, urgency;
+  final String id,
+      customer,
+      customerPhoto,
+      area,
+      address,
+      category,
+      desc,
+      urgency;
   final double km;
   final int photos, voiceSec, videoSec, suggested;
   ArtStatus status = ArtStatus.request;
@@ -53,11 +71,14 @@ class ArtJob {
     this.videoSec = 0,
     this.suggested = 250,
   });
+
   /// Customers stay anonymous until booked: "the customer" mid-sentence…
-  String get customerFirst => customer == 'Customer' ? 'the customer' : customer.split(' ').first;
+  String get customerFirst =>
+      customer == 'Customer' ? 'the customer' : customer.split(' ').first;
 
   /// …and "The customer" to start one.
-  String get customerCap => customer == 'Customer' ? 'The customer' : customer.split(' ').first;
+  String get customerCap =>
+      customer == 'Customer' ? 'The customer' : customer.split(' ').first;
 
   /// When the customer sent it (created_at); null for demo jobs.
   DateTime? postedAt;
@@ -67,10 +88,12 @@ class ArtJob {
 
   /// The step the artisan may still undo: {stage, until}. Null when there's nothing to undo.
   Map<String, dynamic>? undo;
-  DateTime? get undoUntil => DateTime.tryParse('${undo?['until'] ?? ''}')?.toLocal();
+  DateTime? get undoUntil =>
+      DateTime.tryParse('${undo?['until'] ?? ''}')?.toLocal();
 
   /// "350 m", "2.4 km": never "0.0 km".
-  String get kmLabel => km < 1 ? '${max(50, (km * 1000 / 50).round() * 50)} m' : '$km km';
+  String get kmLabel =>
+      km < 1 ? '${max(50, (km * 1000 / 50).round() * 50)} m' : '$km km';
 
   /// "just now", "12 min ago", "3 h ago", "2 days ago".
   String get postedLabel {
@@ -82,15 +105,30 @@ class ArtJob {
     if (d.inHours < 24) return 'posted ${d.inHours} h ago';
     return 'posted ${d.inDays} day${d.inDays == 1 ? '' : 's'} ago';
   }
-  bool get active =>
-      const [ArtStatus.accepted, ArtStatus.onWay, ArtStatus.arrived, ArtStatus.revision, ArtStatus.inProgress, ArtStatus.completed].contains(status);
+
+  bool get active => const [
+    ArtStatus.accepted,
+    ArtStatus.onWay,
+    ArtStatus.arrived,
+    ArtStatus.revision,
+    ArtStatus.inProgress,
+    ArtStatus.completed,
+  ].contains(status);
 }
 
 class Payout {
   final String jobId, customer, category;
   final DateTime at;
   final double labour, commission, materials;
-  const Payout(this.jobId, this.customer, this.category, this.at, this.labour, this.commission, this.materials);
+  const Payout(
+    this.jobId,
+    this.customer,
+    this.category,
+    this.at,
+    this.labour,
+    this.commission,
+    this.materials,
+  );
   double get net => r2(labour - commission + materials);
 }
 
@@ -99,13 +137,26 @@ Payout payoutFor(ArtJob j) {
   final labour = cancelled ? (j.callout?.total ?? 0) : j.finalFee.toDouble();
   final commission = cancelled ? 0.0 : r2(labour * commissionRate);
   final mats = j.materials?.status == MatStatus.paid ? j.materials!.total : 0.0;
-  return Payout(j.id, j.customer, j.category, DateTime.now(), labour, commission, mats);
+  return Payout(
+    j.id,
+    j.customer,
+    j.category,
+    DateTime.now(),
+    labour,
+    commission,
+    mats,
+  );
 }
 
 /// Monthly plans an artisan can hold.
 enum ArtisanPlan {
-  artisanPro('Artisan Pro', planArtisanPro, ['Shown first to customers near you', 'A Pro badge on your estimates']),
-  marketPro('Market Pro', planMarketPro, ['5% off materials you list from D-JOBS shops']);
+  artisanPro('Artisan Pro', planArtisanPro, [
+    'Shown first to customers near you',
+    'A Pro badge on your estimates',
+  ]),
+  marketPro('Market Pro', planMarketPro, [
+    '5% off materials you list from D-JOBS shops',
+  ]);
 
   const ArtisanPlan(this.label, this.fee, this.benefits);
   final String label;
@@ -119,7 +170,15 @@ class Course {
   final String id, org, title, len, cost;
   final String? badge;
   double progress; // 0 = not enrolled, 1 = done
-  Course(this.id, this.org, this.title, this.len, this.cost, this.badge, {this.progress = 0});
+  Course(
+    this.id,
+    this.org,
+    this.title,
+    this.len,
+    this.cost,
+    this.badge, {
+    this.progress = 0,
+  });
 }
 
 class Notice {
@@ -145,17 +204,79 @@ class WorkStore extends ChangeNotifier {
   double balance = 1284.50;
   double pending = 0;
   final List<Payout> payouts = [
-    Payout('DJB-24711', 'Yaa Darko', 'plumbing', DateTime.now().subtract(const Duration(days: 1)), 320, 32, 0),
-    Payout('DJB-24658', 'Kojo Asante', 'plumbing', DateTime.now().subtract(const Duration(days: 3)), 450, 45, 156),
-    Payout('DJB-24590', 'Efua Mensah', 'plumbing', DateTime.now().subtract(const Duration(days: 6)), 180, 18, 0),
-    Payout('DJB-24503', 'Nii Okai', 'plumbing', DateTime.now().subtract(const Duration(days: 9)), 260, 26, 64),
+    Payout(
+      'DJB-24711',
+      'Yaa Darko',
+      'plumbing',
+      DateTime.now().subtract(const Duration(days: 1)),
+      320,
+      32,
+      0,
+    ),
+    Payout(
+      'DJB-24658',
+      'Kojo Asante',
+      'plumbing',
+      DateTime.now().subtract(const Duration(days: 3)),
+      450,
+      45,
+      156,
+    ),
+    Payout(
+      'DJB-24590',
+      'Efua Mensah',
+      'plumbing',
+      DateTime.now().subtract(const Duration(days: 6)),
+      180,
+      18,
+      0,
+    ),
+    Payout(
+      'DJB-24503',
+      'Nii Okai',
+      'plumbing',
+      DateTime.now().subtract(const Duration(days: 9)),
+      260,
+      26,
+      64,
+    ),
   ];
 
   final courses = [
-    Course('nvti2', 'NVTI', 'Trade Test Grade II · Plumbing', '8 weekends · Madina centre', '₵450 · 50% sponsored by D-JOBS', 'NVTI Grade II'),
-    Course('solar', 'TVET', 'Solar PV installation · NC I', '6 weeks · Accra Technical', '₵600 · pay monthly', 'CBT NC I · Solar'),
-    Course('safety', 'TVET', 'Workplace safety & first aid', '2 days', 'Free on Artisan Pro', 'Safety certified', progress: .6),
-    Course('care', 'D-JOBS', 'Pricing jobs fairly & customer care', '45 min · in the app', 'Free', null, progress: 1),
+    Course(
+      'nvti2',
+      'NVTI',
+      'Trade Test Grade II · Plumbing',
+      '8 weekends · Madina centre',
+      '₵450 · 50% sponsored by D-JOBS',
+      'NVTI Grade II',
+    ),
+    Course(
+      'solar',
+      'TVET',
+      'Solar PV installation · NC I',
+      '6 weeks · Accra Technical',
+      '₵600 · pay monthly',
+      'CBT NC I · Solar',
+    ),
+    Course(
+      'safety',
+      'TVET',
+      'Workplace safety & first aid',
+      '2 days',
+      'Free on Artisan Pro',
+      'Safety certified',
+      progress: .6,
+    ),
+    Course(
+      'care',
+      'D-JOBS',
+      'Pricing jobs fairly & customer care',
+      '45 min · in the app',
+      'Free',
+      null,
+      progress: 1,
+    ),
   ];
 
   /// Market cart: productId → qty.
@@ -185,7 +306,8 @@ class WorkStore extends ChangeNotifier {
       address: 'Zongo Junction, Madina',
       km: 4.6,
       category: 'plumbing',
-      desc: 'Toilet keeps running after flushing, cistern makes noise all night.',
+      desc:
+          'Toilet keeps running after flushing, cistern makes noise all night.',
       urgency: 'This week',
       photos: 1,
       voiceSec: 9,
@@ -278,7 +400,8 @@ class WorkStore extends ChangeNotifier {
       _poll = Timer.periodic(const Duration(seconds: 8), (_) async {
         // Every 2 minutes (or while something is wrong) say again where we are.
         _ticks++;
-        if (_ticks % 15 == 0 || (!live && _ticks % 3 == 0)) await _presence(true);
+        if (_ticks % 15 == 0 || (!live && _ticks % 3 == 0))
+          await _presence(true);
         await _pull();
       });
     }
@@ -294,17 +417,26 @@ class WorkStore extends ChangeNotifier {
         at = await locateOnline();
         locationError = null;
       } catch (e) {
-        locationError = e is String ? e : 'We can’t find your location. Turn on GPS, then try again.';
+        locationError = e is String
+            ? e
+            : 'We can’t find your location. Turn on GPS, then try again.';
       }
       if (online != on) return; // switched off while we waited for GPS
     }
     try {
-      await api!.setPresence(on, location: at == null ? null : {'lat': at.latitude, 'lng': at.longitude});
+      await api!.setPresence(
+        on,
+        location: at == null ? null : {'lat': at.latitude, 'lng': at.longitude},
+      );
       live = on;
       liveError = null;
     } on ApiException catch (e) {
       live = false;
-      liveError = e.offline ? 'No connection. You won’t get new jobs until you’re back online.' : e.message;
+      liveError = e.offline
+          ? 'No connection. You won’t get new jobs until you’re back online.'
+          : e.code != null && e.code!.startsWith('FACE_CHECK')
+          ? '${e.code}: ${e.message}'
+          : e.message;
     }
     notifyListeners();
   }
@@ -329,31 +461,63 @@ class WorkStore extends ChangeNotifier {
       // Booked jobs (the customer accepted our estimate): never mistake them for "not chosen".
       var act = const <Json>[];
       try {
-        act = ((await api!.listArtisanJobs('active'))['data'] as List? ?? const []).whereType<Json>().toList();
+        act =
+            ((await api!.listArtisanJobs('active'))['data'] as List? ??
+                    const [])
+                .whereType<Json>()
+                .toList();
       } on ApiException catch (_) {}
       final booked = {for (final d in act) '${d['id']}'};
       // Requests we already priced live under "sent": keep them on screen (also after a restart).
       try {
-        final sent = ((await api!.listArtisanJobs('sent'))['data'] as List? ?? const []).whereType<Json>();
+        final sent =
+            ((await api!.listArtisanJobs('sent'))['data'] as List? ?? const [])
+                .whereType<Json>();
         for (final d in sent) {
-          if (d['status'] != 'open' || feed.any((j) => j.serverId == d['id']) || job?.serverId == d['id']) continue;
+          if (d['status'] != 'open' ||
+              feed.any((j) => j.serverId == d['id']) ||
+              job?.serverId == d['id'])
+            continue;
           feed.add(_fromServer(d));
         }
-        final open = {for (final d in sent) if (d['status'] == 'open') '${d['id']}'};
-        final gone = feed.where((j) => j.serverId != null && j.status == ArtStatus.bidSent && !open.contains(j.serverId) && !booked.contains(j.serverId) && job?.serverId != j.serverId).toList();
+        final open = {
+          for (final d in sent)
+            if (d['status'] == 'open') '${d['id']}',
+        };
+        final gone = feed
+            .where(
+              (j) =>
+                  j.serverId != null &&
+                  j.status == ArtStatus.bidSent &&
+                  !open.contains(j.serverId) &&
+                  !booked.contains(j.serverId) &&
+                  job?.serverId != j.serverId,
+            )
+            .toList();
         for (final j in gone) {
           feed.remove(j);
-          _notify('Estimate not chosen', 'The customer chose another artisan for ${j.serverRef}, or cancelled the request.');
+          _notify(
+            'Estimate not chosen',
+            'The customer chose another artisan for ${j.serverRef}, or cancelled the request.',
+          );
         }
       } on ApiException catch (_) {}
       final ids = {for (final j in rows) j['id'].toString()};
       // drop requests that are no longer open (taken, cancelled), unless we bid on them
-      feed.removeWhere((j) => j.serverId != null && !ids.contains(j.serverId) && j.status == ArtStatus.request);
+      feed.removeWhere(
+        (j) =>
+            j.serverId != null &&
+            !ids.contains(j.serverId) &&
+            j.status == ArtStatus.request,
+      );
       for (final d in rows) {
         if (feed.any((j) => j.serverId == d['id'])) continue;
         final j = _fromServer(d);
         feed.insert(0, j);
-        _notify('New ${categoryById(j.category).name.toLowerCase()} job in ${j.area}', '${j.serverRef} · ${j.kmLabel} away. Send your estimate.');
+        _notify(
+          'New ${categoryById(j.category).name.toLowerCase()} job in ${j.area}',
+          '${j.serverRef} · ${j.kmLabel} away. Send your estimate.',
+        );
       }
       // the booked job: may we still cancel? did the customer cancel?
       final mine = job;
@@ -362,17 +526,23 @@ class WorkStore extends ChangeNotifier {
         if (d == null) {
           if (mine.status != ArtStatus.completed) {
             mine.status = ArtStatus.cancelled;
-            _notify('Job cancelled', '${mine.serverRef}: the customer or D-JOBS cancelled it.');
+            _notify(
+              'Job cancelled',
+              '${mine.serverRef}: the customer or D-JOBS cancelled it.',
+            );
           }
         } else {
-          mine.canCancel = d['can_cancel'] == true || (d['can'] is Map && (d['can'] as Map)['cancel'] == true);
+          mine.canCancel =
+              d['can_cancel'] == true ||
+              (d['can'] is Map && (d['can'] as Map)['cancel'] == true);
           _sync(mine, d);
         }
       }
       // an estimate we sent that the customer accepted shows up as active
       // (also after a restart, or when the job was booked while the app was closed)
       final cur = job;
-      if (act.isNotEmpty && (cur == null || !cur.active || cur.serverId == null)) {
+      if (act.isNotEmpty &&
+          (cur == null || !cur.active || cur.serverId == null)) {
         final d = act.first;
         final had = feed.where((x) => x.serverId == '${d['id']}').firstOrNull;
         final j = _fromServer(d)..status = ArtStatus.accepted;
@@ -380,7 +550,11 @@ class WorkStore extends ChangeNotifier {
         if (cur != null && !cur.active) done.insert(0, cur);
         job = j;
         feed.removeWhere((x) => x.serverId == j.serverId);
-        if (had != null) _notify('You got the job', '${j.serverRef}: the customer chose you and paid into escrow.');
+        if (had != null)
+          _notify(
+            'You got the job',
+            '${j.serverRef}: the customer chose you and paid into escrow.',
+          );
       }
       notifyListeners();
     } on ApiException catch (e) {
@@ -390,31 +564,60 @@ class WorkStore extends ChangeNotifier {
   }
 
   ArtJob _fromServer(Json d) {
+    final customer = d['customer'] is Map
+        ? Map<String, dynamic>.from(d['customer'] as Map)
+        : const <String, dynamic>{};
+    final customerPhoto = d['customer_photo_url'] as String?;
+    if (customerPhoto != null) {
+      livePhotos['customer:${customer['id'] ?? d['customer_id'] ?? d['ref']}'] =
+          customerPhoto;
+    }
     final mine = d['my_estimate'] as Json?;
     final media = (d['media'] as List? ?? const []).whereType<Json>();
-    final j = ArtJob(
-      id: '${d['ref'] ?? d['id']}',
-      customer: d['customer'] is Map && '${(d['customer'] as Map)['name'] ?? ''}'.trim().isNotEmpty ? '${(d['customer'] as Map)['name']}'.trim() : 'Customer',
-      area: '${d['area'] ?? ''}',
-      address: '${d['address'] ?? d['area'] ?? ''}',
-      km: (((d['distance_m'] as num?) ?? 0) / 100).round() / 10,
-      category: '${d['category'] ?? 'handyman'}',
-      desc: '${d['description'] ?? ''}',
-      urgency: switch (d['urgency']) {
-        'now' => 'As soon as possible',
-        'today' => 'Today',
-        _ => 'This week',
-      },
-      suggested: (((d['budget'] as num?) ?? 0) / 100).round(),
-      photos: media.where((m) => m['kind'] == 'photo').length,
-      videoSec: media.where((m) => m['kind'] == 'video').map((m) => (m['duration_seconds'] as num?)?.toInt() ?? 0).firstOrNull ?? 0,
-      voiceSec: media.where((m) => m['kind'] == 'voice').map((m) => (m['duration_seconds'] as num?)?.toInt() ?? 0).firstOrNull ?? 0,
-    )
-      ..media = [...media]
-      ..postedAt = DateTime.tryParse('${d['created_at'] ?? ''}')
-      ..at = d['location'] is Map && (d['location'] as Map)['lat'] is num ? LatLng(((d['location'] as Map)['lat'] as num).toDouble(), ((d['location'] as Map)['lng'] as num).toDouble()) : null
-      ..serverId = '${d['id']}'
-      ..serverRef = '${d['ref'] ?? ''}';
+    final j =
+        ArtJob(
+            id: '${d['ref'] ?? d['id']}',
+            customerPhoto: customerPhoto ?? '',
+            customer:
+                d['customer'] is Map &&
+                    '${(d['customer'] as Map)['name'] ?? ''}'.trim().isNotEmpty
+                ? '${(d['customer'] as Map)['name']}'.trim()
+                : 'Customer',
+            area: '${d['area'] ?? ''}',
+            address: '${d['address'] ?? d['area'] ?? ''}',
+            km: (((d['distance_m'] as num?) ?? 0) / 100).round() / 10,
+            category: '${d['category'] ?? 'handyman'}',
+            desc: '${d['description'] ?? ''}',
+            urgency: switch (d['urgency']) {
+              'now' => 'As soon as possible',
+              'today' => 'Today',
+              _ => 'This week',
+            },
+            suggested: (((d['budget'] as num?) ?? 0) / 100).round(),
+            photos: media.where((m) => m['kind'] == 'photo').length,
+            videoSec:
+                media
+                    .where((m) => m['kind'] == 'video')
+                    .map((m) => (m['duration_seconds'] as num?)?.toInt() ?? 0)
+                    .firstOrNull ??
+                0,
+            voiceSec:
+                media
+                    .where((m) => m['kind'] == 'voice')
+                    .map((m) => (m['duration_seconds'] as num?)?.toInt() ?? 0)
+                    .firstOrNull ??
+                0,
+          )
+          ..media = [...media]
+          ..postedAt = DateTime.tryParse('${d['created_at'] ?? ''}')
+          ..at = d['location'] is Map && (d['location'] as Map)['lat'] is num
+              ? LatLng(
+                  ((d['location'] as Map)['lat'] as num).toDouble(),
+                  ((d['location'] as Map)['lng'] as num).toDouble(),
+                )
+              : null
+          ..serverId = '${d['id']}'
+          ..serverRef = '${d['ref'] ?? ''}';
     if (mine != null) {
       j
         ..estimate = (((mine['amount'] as num?) ?? 0) / 100).round()
@@ -426,10 +629,15 @@ class WorkStore extends ChangeNotifier {
 
   /// The server's view of the booked job: its stage (stages can go back), pin and undo window.
   void _sync(ArtJob j, Json d) {
-    if (d.containsKey('undo')) j.undo = d['undo'] is Map ? Map<String, dynamic>.from(d['undo'] as Map) : null;
+    if (d.containsKey('undo'))
+      j.undo = d['undo'] is Map
+          ? Map<String, dynamic>.from(d['undo'] as Map)
+          : null;
     if (d.containsKey('location')) {
       final l = d['location'];
-      j.at = l is Map && l['lat'] is num && l['lng'] is num ? LatLng((l['lat'] as num).toDouble(), (l['lng'] as num).toDouble()) : null;
+      j.at = l is Map && l['lat'] is num && l['lng'] is num
+          ? LatLng((l['lat'] as num).toDouble(), (l['lng'] as num).toDouble())
+          : null;
     }
     final s = switch (d['status']) {
       'accepted' => ArtStatus.accepted,
@@ -474,7 +682,9 @@ class WorkStore extends ChangeNotifier {
     } on ApiException catch (e) {
       j!.undo = null;
       await reloadJob();
-      return e.status == 409 ? 'Too late to undo: the job has already moved on.' : e.message;
+      return e.status == 409
+          ? 'Too late to undo: the job has already moved on.'
+          : e.message;
     }
   }
 
@@ -484,7 +694,9 @@ class WorkStore extends ChangeNotifier {
     if (api == null || id == null) return;
     try {
       final d = ((await api!.getJob(id))['data'] as Json?) ?? const {};
-      final media = (d['media'] as List? ?? const []).whereType<Json>().toList();
+      final media = (d['media'] as List? ?? const [])
+          .whereType<Json>()
+          .toList();
       if (media.isEmpty && j.media.isEmpty) return;
       j.media = media;
       notifyListeners();
@@ -529,8 +741,12 @@ class WorkStore extends ChangeNotifier {
       if (added == 0) return;
       final n = feed.last;
       _notify(
-        added > 1 ? '$added new jobs near you' : 'New ${categoryById(n.category).name.toLowerCase()} job in ${n.area}',
-        added > 1 ? 'Customers in your areas need a plumber. Send your estimates.' : 'Respond before it expires · ${n.km} km away',
+        added > 1
+            ? '$added new jobs near you'
+            : 'New ${categoryById(n.category).name.toLowerCase()} job in ${n.area}',
+        added > 1
+            ? 'Customers in your areas need a plumber. Send your estimates.'
+            : 'Respond before it expires · ${n.km} km away',
       );
     });
   }
@@ -578,10 +794,16 @@ class WorkStore extends ChangeNotifier {
         j.status = ArtStatus.accepted;
         job = j;
         feed.remove(j);
-        _notify('You got the job', '${j.customer} chose you · ${j.address}. ₵${j.estimate + serviceFeeOn(j.estimate)} is held in escrow.');
+        _notify(
+          'You got the job',
+          '${j.customer} chose you · ${j.address}. ₵${j.estimate + serviceFeeOn(j.estimate)} is held in escrow.',
+        );
       } else {
         feed.remove(j);
-        _notify('Estimate not chosen', '${j.customerCap} picked another artisan this time.');
+        _notify(
+          'Estimate not chosen',
+          '${j.customerCap} picked another artisan this time.',
+        );
         _refill(3000);
       }
     });
@@ -590,18 +812,27 @@ class WorkStore extends ChangeNotifier {
 
   Future<String?> _sendReal(ArtJob j, int amount, String note) async {
     try {
-      await api!.sendEstimate(j.serverId!, amount * 100, note: note.trim().isEmpty ? null : note.trim());
+      await api!.sendEstimate(
+        j.serverId!,
+        amount * 100,
+        note: note.trim().isEmpty ? null : note.trim(),
+      );
       j
         ..estimate = amount
         ..finalFee = amount
         ..note = note.trim().isEmpty ? null : note.trim()
         ..status = ArtStatus.bidSent;
-      _notify('Estimate sent', '₵$amount for ${j.serverRef}. The customer is comparing estimates now.');
+      _notify(
+        'Estimate sent',
+        '₵$amount for ${j.serverRef}. The customer is comparing estimates now.',
+      );
       notifyListeners();
       return null;
     } on ApiException catch (e) {
       notifyListeners();
-      return e.offline ? 'No connection. Check your data and try again.' : e.message;
+      return e.offline
+          ? 'No connection. Check your data and try again.'
+          : e.message;
     }
   }
 
@@ -616,16 +847,25 @@ class WorkStore extends ChangeNotifier {
       return null;
     }
     try {
-      await api!.updateMyEstimate(j.serverId!, amount * 100, note: note.trim().isEmpty ? null : note.trim());
+      await api!.updateMyEstimate(
+        j.serverId!,
+        amount * 100,
+        note: note.trim().isEmpty ? null : note.trim(),
+      );
       j
         ..estimate = amount
         ..finalFee = amount
         ..note = note.trim().isEmpty ? null : note.trim();
-      _notify('Estimate changed', '₵$amount for ${j.serverRef}. The customer has been told.');
+      _notify(
+        'Estimate changed',
+        '₵$amount for ${j.serverRef}. The customer has been told.',
+      );
       notifyListeners();
       return null;
     } on ApiException catch (e) {
-      return e.offline ? 'No connection. Check your data and try again.' : e.message;
+      return e.offline
+          ? 'No connection. Check your data and try again.'
+          : e.message;
     }
   }
 
@@ -635,7 +875,9 @@ class WorkStore extends ChangeNotifier {
       try {
         await api!.withdrawMyEstimate(j.serverId!);
       } on ApiException catch (e) {
-        return e.offline ? 'No connection. Check your data and try again.' : e.message;
+        return e.offline
+            ? 'No connection. Check your data and try again.'
+            : e.message;
       }
     }
     j
@@ -650,7 +892,10 @@ class WorkStore extends ChangeNotifier {
   bool busy = false;
 
   /// One stage change. A real job moves on only when the server agrees; returns why not, or null.
-  Future<String?> _stage(Future<Json> Function(DjobsApi a, String id) call, void Function(ArtJob j) apply) async {
+  Future<String?> _stage(
+    Future<Json> Function(DjobsApi a, String id) call,
+    void Function(ArtJob j) apply,
+  ) async {
     final j = job, a = api;
     if (j == null || busy) return null;
     if (j.serverId == null || a == null) {
@@ -672,7 +917,9 @@ class WorkStore extends ChangeNotifier {
     } on ApiException catch (e) {
       busy = false;
       await reloadJob(); // the job may have moved on: show where it really is
-      return e.message.isEmpty ? 'Couldn’t update the job. Please try again.' : e.message;
+      return e.message.isEmpty
+          ? 'Couldn’t update the job. Please try again.'
+          : e.message;
     } on TimeoutException {
       busy = false;
       await reloadJob();
@@ -686,33 +933,46 @@ class WorkStore extends ChangeNotifier {
 
   /// The artisan backs out of a booked job. Null when done, or why not.
   /// [onCount] gets `{in_last_days, count, limit, paused}` from the server.
-  Future<String?> cancelAsArtisan(String reason, {void Function(Json cancels)? onCount}) async {
+  Future<String?> cancelAsArtisan(
+    String reason, {
+    void Function(Json cancels)? onCount,
+  }) async {
     final j = job, a = api;
-    if (j?.serverId == null || a == null) return 'This job can’t be cancelled here.';
+    if (j?.serverId == null || a == null)
+      return 'This job can’t be cancelled here.';
     try {
       final r = await a.artisanCancel(j!.serverId!, reason);
-      final c = (r['cancels'] as Json?) ?? ((r['data'] as Json?)?['cancels'] as Json?);
+      final c =
+          (r['cancels'] as Json?) ??
+          ((r['data'] as Json?)?['cancels'] as Json?);
       if (c != null) onCount?.call(c);
       j.status = ArtStatus.cancelled;
       if (c?['paused'] == true) setOnline(false);
       notifyListeners();
       return null;
     } on ApiException catch (e) {
-      if (e.status == 409) return 'You can’t cancel after arriving. Call D-JOBS support to stop this job.';
+      if (e.status == 409)
+        return 'You can’t cancel after arriving. Call D-JOBS support to stop this job.';
       return e.message;
     }
   }
 
   // ───── travel ─────
-  Future<String?> setOff({Ride? ride}) => _stage((a, id) => a.startTravel(id, ride: ride != null), (j) {
-    j.ride = ride;
-    if (ride != null) balance -= ride.fare; // fare charged to the artisan's wallet
-    j.status = ArtStatus.onWay;
-  });
+  Future<String?> setOff({Ride? ride}) =>
+      _stage((a, id) => a.startTravel(id, ride: ride != null), (j) {
+        j.ride = ride;
+        if (ride != null)
+          balance -= ride.fare; // fare charged to the artisan's wallet
+        j.status = ArtStatus.onWay;
+      });
 
   /// The server accepts arrival only within 300 m of the customer's pin.
   Future<String?> arrived() async {
-    if (job?.serverId == null || busy) return _stage((a, id) async => const {}, (j) => j.status = ArtStatus.arrived);
+    if (job?.serverId == null || busy)
+      return _stage(
+        (a, id) async => const {},
+        (j) => j.status = ArtStatus.arrived,
+      );
     busy = true;
     notifyListeners();
     LatLng here;
@@ -724,11 +984,15 @@ class WorkStore extends ChangeNotifier {
       return 'Couldn’t get your location. Turn on location (precise) and try again.';
     }
     busy = false;
-    return _stage((a, id) => a.markArrived(id, here.latitude, here.longitude), (j) => j.status = ArtStatus.arrived);
+    return _stage(
+      (a, id) => a.markArrived(id, here.latitude, here.longitude),
+      (j) => j.status = ArtStatus.arrived,
+    );
   }
 
   // ───── fee ─────
-  Future<String?> confirmFeeAndStart() => _stage((a, id) => a.startJob(id), (j) => j.status = ArtStatus.inProgress);
+  Future<String?> confirmFeeAndStart() =>
+      _stage((a, id) => a.startJob(id), (j) => j.status = ArtStatus.inProgress);
 
   Future<String?> proposeFee(int fee, String reason) async {
     final j = job!;
@@ -752,33 +1016,48 @@ class WorkStore extends ChangeNotifier {
       j.finalFee = j.revision!.fee;
       j.revision = null;
       j.status = ArtStatus.inProgress;
-      _notify('Fee approved', '${j.customerCap} approved ₵${j.finalFee}. You can start work.');
+      _notify(
+        'Fee approved',
+        '${j.customerCap} approved ₵${j.finalFee}. You can start work.',
+      );
     });
     return null;
   }
 
   void _cancelByCustomer(ArtJob j, String why) {
     final transport = (j.ride?.fare ?? calloutDefaultTransport).toDouble();
-    final inconv = j.status == ArtStatus.onWay ? 0.0 : calloutInconvenience.toDouble();
+    final inconv = j.status == ArtStatus.onWay
+        ? 0.0
+        : calloutInconvenience.toDouble();
     j.callout = Callout(transport, inconv);
     j.status = ArtStatus.cancelled;
     final p = payoutFor(j);
     balance += p.net;
     payouts.insert(0, p);
-    _notify('Cancelled on site', '${j.customerCap} $why · call-out ${cedi(j.callout!.total)} added');
+    _notify(
+      'Cancelled on site',
+      '${j.customerCap} $why · call-out ${cedi(j.callout!.total)} added',
+    );
   }
 
   /// SIM: customer cancels (demo panel).
   void simCustomerCancels() {
     final j = job;
-    if (j == null || !const [ArtStatus.onWay, ArtStatus.arrived, ArtStatus.revision].contains(j.status)) return;
+    if (j == null ||
+        !const [
+          ArtStatus.onWay,
+          ArtStatus.arrived,
+          ArtStatus.revision,
+        ].contains(j.status))
+      return;
     _cancelByCustomer(j, 'cancelled the job');
     notifyListeners();
   }
 
   // ───── materials (MP-01 … MP-12) ─────
   /// Materials for a job come from one shop. False if the cart holds another's.
-  bool fitsCart(String id) => cart.isEmpty || productById(cart.keys.first).shop == productById(id).shop;
+  bool fitsCart(String id) =>
+      cart.isEmpty || productById(cart.keys.first).shop == productById(id).shop;
 
   void addToCart(String id) {
     if (!fitsCart(id)) cart.clear();
@@ -796,31 +1075,55 @@ class WorkStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  double get cartTotal => r2(cart.entries.fold<double>(0, (s, e) => s + productById(e.key).price * e.value) * (plans.contains(ArtisanPlan.marketPro) ? .95 : 1));
+  double get cartTotal => r2(
+    cart.entries.fold<double>(
+          0,
+          (s, e) => s + productById(e.key).price * e.value,
+        ) *
+        (plans.contains(ArtisanPlan.marketPro) ? .95 : 1),
+  );
 
-  bool get canSendMaterials => job?.status == ArtStatus.inProgress && (job!.materials == null) && cart.isNotEmpty;
+  bool get canSendMaterials =>
+      job?.status == ArtStatus.inProgress &&
+      (job!.materials == null) &&
+      cart.isNotEmpty;
 
   void sendMaterialsEstimate() {
     final j = job!;
-    j.materials = Materials(estId: 'EST-${4100 + _rand.nextInt(800)}', items: cart.entries.map((e) => MatItem(e.key, e.value)).toList(), total: cartTotal);
+    j.materials = Materials(
+      estId: 'EST-${4100 + _rand.nextInt(800)}',
+      items: cart.entries.map((e) => MatItem(e.key, e.value)).toList(),
+      total: cartTotal,
+    );
     cart.clear();
     notifyListeners();
     _after(4500, () {
       final m = j.materials;
       if (m == null || m.status != MatStatus.estimate) return;
       m.status = MatStatus.approved;
-      _notify('Materials approved', '${j.customerCap} approved the estimate. You can buy now.');
+      _notify(
+        'Materials approved',
+        '${j.customerCap} approved the estimate. You can buy now.',
+      );
     });
   }
 
-  Set<String> get materialShops => job?.materials?.items.map((i) => productById(i.productId).shop).toSet() ?? {};
+  Set<String> get materialShops =>
+      job?.materials?.items.map((i) => productById(i.productId).shop).toSet() ??
+      {};
 
   /// MP-04/05: capture purchase. Returns true if blocked by variance.
-  bool capturePurchase({required String invoice, required String code, required double till}) {
+  bool capturePurchase({
+    required String invoice,
+    required String code,
+    required double till,
+  }) {
     final j = job!;
     final m = j.materials!;
     j.invoiceNo = invoice;
-    m.codeMatched = materialShops.any((s) => shopCodes[s] == code.trim().toUpperCase());
+    m.codeMatched = materialShops.any(
+      (s) => shopCodes[s] == code.trim().toUpperCase(),
+    );
     final over = till - m.total;
     if (over > m.total * varPct || over > varAbs) {
       m.revised = till;
@@ -831,7 +1134,10 @@ class WorkStore extends ChangeNotifier {
         m.total = m.revised!;
         m.revised = null;
         m.status = MatStatus.purchased;
-        _notify('Price change approved', '${j.customerCap} approved the new total. You can complete the purchase.');
+        _notify(
+          'Price change approved',
+          '${j.customerCap} approved the new total. You can complete the purchase.',
+        );
       });
       return true;
     }
@@ -856,24 +1162,41 @@ class WorkStore extends ChangeNotifier {
       if (!m.codeMatched) {
         m.status = MatStatus.held;
         m.caseId = 'DJ-${4400 + _rand.nextInt(99)}';
-        _notify('Order held', 'The shop code didn’t validate. Support will contact you. Case ${m.caseId}.');
+        _notify(
+          'Order held',
+          'The shop code didn’t validate. Support will contact you. Case ${m.caseId}.',
+        );
       } else {
         m.status = MatStatus.paid;
-        _notify('Materials paid', '${j.customerCap} paid. Materials cost is recovered in your payout.');
+        _notify(
+          'Materials paid',
+          '${j.customerCap} paid. Materials cost is recovered in your payout.',
+        );
       }
     });
   }
 
   bool get completeBlocked {
     final s = job?.materials?.status;
-    return s != null && const [MatStatus.estimate, MatStatus.approved, MatStatus.variance, MatStatus.purchased, MatStatus.delivered].contains(s);
+    return s != null &&
+        const [
+          MatStatus.estimate,
+          MatStatus.approved,
+          MatStatus.variance,
+          MatStatus.purchased,
+          MatStatus.delivered,
+        ].contains(s);
   }
 
   // ───── completion & payout ─────
   Future<String?> complete() async {
     final j = job!;
-    final err = await _stage((a, id) => a.completeJob(id), (j) => j.status = ArtStatus.completed);
-    if (err != null || j.serverId != null) return err; // the real customer confirms and rates
+    final err = await _stage(
+      (a, id) => a.completeJob(id),
+      (j) => j.status = ArtStatus.completed,
+    );
+    if (err != null || j.serverId != null)
+      return err; // the real customer confirms and rates
     _after(5000, () {
       if (j.status != ArtStatus.completed) return;
       j.status = ArtStatus.rated;
@@ -881,7 +1204,10 @@ class WorkStore extends ChangeNotifier {
       final p = payoutFor(j);
       balance += p.net;
       payouts.insert(0, p);
-      _notify('Paid ${cedi(p.net)}', '${j.customerCap} confirmed and rated you ★★★★★. Money is in your wallet.');
+      _notify(
+        'Paid ${cedi(p.net)}',
+        '${j.customerCap} confirmed and rated you ★★★★★. Money is in your wallet.',
+      );
     });
     return null;
   }
@@ -898,7 +1224,8 @@ class WorkStore extends ChangeNotifier {
   // ───── wallet ─────
   /// Returns null on success or a message if it needs review.
   String? withdraw(double amount) {
-    if (amount <= 0 || amount > balance) return 'Enter an amount up to ${ghs(balance)}.';
+    if (amount <= 0 || amount > balance)
+      return 'Enter an amount up to ${ghs(balance)}.';
     balance -= amount;
     notifyListeners();
     if (amount > 2000) return 'review';
@@ -916,9 +1243,12 @@ class WorkStore extends ChangeNotifier {
     return (DateTime(n.year, m), DateTime(n.year, m + 3));
   }
 
-  double get quarterTurnover => payouts.where((p) => !p.at.isBefore(quarter.$1)).fold(0, (s, p) => s + p.labour);
+  double get quarterTurnover => payouts
+      .where((p) => !p.at.isBefore(quarter.$1))
+      .fold(0, (s, p) => s + p.labour);
   double get mtsDue => r2(quarterTurnover * graRate);
-  double get permitDue => permit == PermitState.accepted ? 0 : permitAnnualFee / 4;
+  double get permitDue =>
+      permit == PermitState.accepted ? 0 : permitAnnualFee / 4;
   double get taxDue => r2(mtsDue + permitDue);
 
   void linkTin() {
@@ -949,7 +1279,9 @@ class WorkStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  double get earnedToday => payouts.where((p) => DateTime.now().difference(p.at).inHours < 24).fold(0, (s, p) => s + p.net);
+  double get earnedToday => payouts
+      .where((p) => DateTime.now().difference(p.at).inHours < 24)
+      .fold(0, (s, p) => s + p.net);
 
   // ───── training ─────
   void enrol(Course c) {
