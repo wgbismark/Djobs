@@ -68,6 +68,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>D-JOBS may convert your voice notes to text so they are easier to read in a job chat.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>D-JOBS uses your location to set your service address and show artisans on the way.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>D-JOBS records voice notes you send in a job chat.</string>
 	<key>NSCameraUsageDescription</key>
