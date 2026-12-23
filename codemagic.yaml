@@ -37,4 +37,7 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: false
+        # Hand each build to the D-JOBS TestFlight group, so its testers get the invite email and can install it.
+        submit_to_testflight: true
+        beta_groups:
+          - D-JOBS
