@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:amplify_face_liveness/amplify_face_liveness.dart';
 import 'package:amplify_foundation_dart/amplify_foundation_dart.dart';
@@ -150,6 +151,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
   Timer? _retryTimer;
   String? _pendingAmazonSubmissionKey;
   String? _error;
+  bool _sessionClosed = false;
   Json _status = const {};
 
   @override
@@ -158,7 +160,6 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     _fullName = TextEditingController(
       text: context.read<AccountStore>().name.trim(),
     );
-    _error = widget.initialError?.detailForUi;
     unawaited(_load());
   }
 
@@ -191,6 +192,12 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     }
   }
 
+  /// The server itself just asked for a check (e.g. 403 FACE_CHECK_REQUIRED on sending).
+  bool get _demanded =>
+      widget.initialError != null &&
+      widget.initialError!.code != 'FACE_CHECK_IN_REVIEW' &&
+      widget.initialError!.code != 'FACE_CHECK_REFUSED';
+
   bool get _ghanaCardNeeded => _status['ghana_card_needed'] == true;
 
   String get _faceCheckState {
@@ -201,6 +208,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
   }
 
   bool get _faceCheckNotRequired {
+    if (_demanded) return false;
     if (_status['required'] == false) return true;
     final neededFor = _status['needed_for'];
     return neededFor is Map && neededFor[widget.purpose] == false;
@@ -244,17 +252,75 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     }
   }
 
-  Future<void> _captureCameraAndSubmit() async {
-    final photo = await _picker.pickImage(
-      source: ImageSource.camera,
-      preferredCameraDevice: CameraDevice.front,
-      imageQuality: 82,
-      maxWidth: 1600,
-      maxHeight: 1600,
+  /// Shows the selfie before it is sent. true = use it, false = retake, null = cancel.
+  Future<bool?> _reviewPhoto(List<int> bytes) {
+    return showDjSheet<bool>(
+      context,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Happy with this photo?',
+            textAlign: TextAlign.center,
+            style: djDisplay(20, weight: 800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Your whole face should be clear, in good light, with nothing covering it.',
+            textAlign: TextAlign.center,
+            style: dj(13, color: DJ.mute, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.all(Radius.elliptical(110, 140)),
+              child: Image.memory(
+                Uint8List.fromList(bytes),
+                width: 220,
+                height: 280,
+                fit: BoxFit.cover,
+                semanticLabel: 'Your selfie',
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          DjButton(
+            'Use this photo',
+            icon: Symbols.check_rounded,
+            onPressed: () => Navigator.pop(sheetContext, true),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(sheetContext, false),
+            icon: const Icon(Symbols.photo_camera_rounded),
+            label: const Text('Retake'),
+          ),
+        ],
+      ),
     );
-    if (photo == null) return;
+  }
+
+  Future<void> _captureCameraAndSubmit() async {
+    XFile? photo;
+    List<int> bytes;
+    while (true) {
+      photo = await _picker.pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        imageQuality: 82,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (photo == null || !mounted) return;
+      bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      final choice = await _reviewPhoto(bytes);
+      if (choice == true) break;
+      _deleteTemp(photo);
+      if (choice == null) return;
+    }
     try {
-      final bytes = await photo.readAsBytes();
       if (bytes.length > 5 * 1024 * 1024) {
         throw const FormatException(
           'The camera image must be 5 MB or smaller.',
@@ -269,13 +335,16 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         ),
       );
     } finally {
-      if (photo.path.isNotEmpty) {
-        try {
-          File(photo.path).deleteSync();
-        } on FileSystemException {
-          // The picker may have removed the temporary file already.
-        }
-      }
+      _deleteTemp(photo);
+    }
+  }
+
+  void _deleteTemp(XFile photo) {
+    if (photo.path.isEmpty) return;
+    try {
+      File(photo.path).deleteSync();
+    } on FileSystemException {
+      // The picker may have removed the temporary file already.
     }
   }
 
@@ -419,14 +488,11 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
           'checking',
           'rejected',
           'failed',
-          'asked',
         }.contains(refreshedState);
-        if (!_faceCheckNotRequired && !hasResult) {
-          setState(
-            () => _error = e.status == 409
-                ? 'This check is already complete or unavailable. Refresh the screen and try again.'
-                : e.detailForUi,
-          );
+        if (e.status == 409 && !hasResult) {
+          setState(() => _sessionClosed = true);
+        } else if (!_faceCheckNotRequired && !hasResult) {
+          setState(() => _error = e.detailForUi);
         }
       } else {
         if (e.status != 503 && !e.offline) {
@@ -492,8 +558,9 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     final triesLeft = (_status['tries_left'] as num?)?.toInt();
     final review = state == 'review' || state == 'checking';
     final passed = state == 'passed' || state == 'approved';
-    final notRequired = _faceCheckNotRequired;
-    final rejected = state == 'rejected' || state == 'asked';
+    final notRequired = _faceCheckNotRequired || _sessionClosed;
+    final rejected = state == 'rejected' && !_demanded;
+    final askedAgain = state == 'asked';
     final canRetryFailed =
         state == 'failed' && (triesLeft == null || triesLeft > 0);
     final noTriesLeft = state == 'failed' && triesLeft == 0;
@@ -502,6 +569,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     final canContinue = passed || notRequired || registrationReview;
     final canStart =
         !passed && !notRequired && !review && !rejected && !noTriesLeft;
+    final heroTitle = askedAgain ? 'A new face check is needed' : _purposeTitle();
     final accountStore = context.watch<AccountStore>();
     final serverName = accountStore.user?['name'];
     final accountNameMissing =
@@ -532,14 +600,14 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                 ? 'Your request was received and is being processed.'
                 : 'Someone is reviewing it. We will send you an SMS.',
           )
-        : rejected
+        : rejected && !notRequired
         ? _Hero(
             icon: Symbols.block_rounded,
             color: DJ.red,
             title: 'Face check refused',
             subtitle: 'You cannot send another check here.',
           )
-        : noTriesLeft
+        : noTriesLeft && !notRequired
         ? _Hero(
             icon: Symbols.block_rounded,
             color: DJ.red,
@@ -556,8 +624,8 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         : _Hero(
             icon: Symbols.face_rounded,
             color: DJ.cream,
-            title: _purposeTitle(),
-            subtitle: 'A quick, secure way to confirm a real person.',
+            title: heroTitle,
+            subtitle: 'Takes about 10 seconds. Just your face and good light.',
           );
 
     return PopScope(
@@ -624,11 +692,12 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                               color: DJ.teal,
                               icon: Symbols.check_circle_rounded,
                               label: 'No check needed',
-                              message: 'A face check is not required for this action right now. You can continue without one.',
-                              note: latestMessage,
+                              message: _sessionClosed
+                                  ? 'Your face check is already done, or not needed right now. You can continue.'
+                                  : 'A face check is not required for this action right now. You can continue without one.',
                             ),
                           )
-                        else if (rejected || noTriesLeft)
+                        else if ((rejected || noTriesLeft) && !notRequired)
                           Reveal(
                             index: 1,
                             child: _StatusCard(
@@ -642,13 +711,13 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                             ),
                           )
                         else ...[
-                          if (canRetryFailed && latestMessage != null) ...[
+                          if ((canRetryFailed || askedAgain) && latestMessage != null) ...[
                             Reveal(
                               index: 1,
                               child: _StatusCard(
                                 color: DJ.gold,
                                 icon: Symbols.refresh_rounded,
-                                label: 'Last result',
+                                label: askedAgain ? 'Why again' : 'Last result',
                                 message: latestMessage,
                               ),
                             ),
@@ -749,7 +818,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                                           () => _consent = value == true,
                                         ),
                                   title: Text(
-                                    'I consent to a camera-based face check. Depending on the server mode, it uses a live scan without a selfie upload or one front-camera selfie. Gallery photos are never used.',
+                                    'I agree to a live face check with my front camera. Gallery photos are never used.',
                                     style: dj(12.5, height: 1.4),
                                   ),
                                 ),
@@ -999,65 +1068,122 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-class _Steps extends StatelessWidget {
+class _Steps extends StatefulWidget {
   const _Steps();
+
+  @override
+  State<_Steps> createState() => _StepsState();
+}
+
+class _StepsState extends State<_Steps> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     const steps = [
-      (Symbols.camera_front_rounded, 'Allow camera'),
-      (Symbols.center_focus_strong_rounded, 'Follow prompts'),
-      (Symbols.verified_user_rounded, 'See result'),
+      (Symbols.center_focus_strong_rounded, 'Put your face in the oval'),
+      (Symbols.flare_rounded, 'Hold still while colours flash'),
+      (Symbols.verified_user_rounded, 'See your result right away'),
     ];
-    Widget step(int i) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 32,
-          height: 32,
+    final oval = AnimatedBuilder(
+      animation: _pulse,
+      builder: (_, child) {
+        final t = Curves.easeInOut.transform(_pulse.value);
+        return Container(
+          width: 112,
+          height: 140,
           decoration: BoxDecoration(
-            color: DJ.teal.withValues(alpha: .12),
-            shape: BoxShape.circle,
+            borderRadius: const BorderRadius.all(Radius.elliptical(56, 70)),
+            border: Border.all(color: DJ.gold, width: 3),
+            boxShadow: [
+              BoxShadow(
+                color: DJ.gold.withValues(alpha: .10 + .18 * t),
+                blurRadius: 10 + 14 * t,
+                spreadRadius: 1 + 4 * t,
+              ),
+            ],
           ),
-          child: Icon(steps[i].$1, size: 18, color: DJ.teal),
-        ),
-        const SizedBox(width: 8),
-        Flexible(child: Text(steps[i].$2, style: dj(13, weight: 650))),
-      ],
+          child: child,
+        );
+      },
+      child: Icon(
+        Symbols.face_rounded,
+        size: 64,
+        color: DJ.teal.withValues(alpha: .85),
+      ),
     );
 
     return DjCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, box) {
-              final stacked =
-                  box.maxWidth < 330 ||
-                  MediaQuery.textScalerOf(context).scale(14) > 18;
-              return stacked
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var i = 0; i < steps.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 10),
-                          step(i),
-                        ],
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        for (var i = 0; i < steps.length; i++)
-                          Expanded(child: step(i)),
-                      ],
-                    );
-            },
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'No gallery photos are used. Amazon live scans do not upload a selfie; the older camera mode uses one front-camera capture. Some live scans use flashing lights, and you can cancel at any time.',
-            style: dj(12, color: DJ.mute, height: 1.45),
+          Center(child: oval),
+          const SizedBox(height: 18),
+          for (var i = 0; i < steps.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: DJ.teal.withValues(alpha: .12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: dj(13, weight: 800, color: DJ.teal),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(steps[i].$2, style: dj(14, weight: 650)),
+                ),
+                Icon(steps[i].$1, size: 20, color: DJ.mute),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: DJ.gold.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Symbols.warning_rounded, size: 18, color: DJ.goldInk),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'The check may flash coloured lights. If flashing lights affect you, ask someone to help.',
+                    style: dj(12, color: DJ.goldInk, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

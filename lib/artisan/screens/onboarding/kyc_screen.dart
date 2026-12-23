@@ -9,6 +9,7 @@ import 'package:djobs/artisan/state/session_store.dart';
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/ghana_phone.dart';
+import 'package:djobs/core/auth/face_check_screen.dart';
 import 'package:djobs/core/maps/maps.dart';
 import 'package:djobs/core/data/models.dart' show Address;
 import 'package:djobs/customer/screens/onboarding/add_address_screen.dart';
@@ -576,6 +577,105 @@ class _KycScreenState extends State<KycScreen> {
     await _submit();
   }
 
+  /// The live face check is done on this phone (it may also be asked for when sending).
+  bool _faceDone = false;
+  bool _faceResent = false;
+
+  bool _isFaceCheck(ApiException e) =>
+      (e.code ?? '').startsWith('FACE_CHECK') || e.message.toLowerCase().contains('face check');
+
+  Future<void> _showFaceWaiting(String serverMessage) {
+    return showDjSheet<void>(
+      context,
+      builder: (sheetContext) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: DJ.gold.withValues(alpha: .14),
+                  border: Border.all(color: DJ.gold, width: 2),
+                ),
+                child: Icon(Symbols.hourglass_top_rounded, size: 36, color: DJ.gold, fill: 1),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Face check sent',
+              textAlign: TextAlign.center,
+              style: djDisplay(22, weight: 800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Thanks! Your partner manager is checking it now. We will send you an SMS when it is done. Then come back here and tap “Send updated documents”.',
+              textAlign: TextAlign.center,
+              style: dj(14, color: DJ.mute, height: 1.45),
+            ),
+            if (serverMessage.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: DJ.gold.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  serverMessage,
+                  textAlign: TextAlign.center,
+                  style: dj(13, color: DJ.goldInk, height: 1.4),
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            DjButton('OK, got it', onPressed: () => Navigator.pop(sheetContext)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _doFaceCheck({ApiException? fromError}) async {
+    final ok = await openFaceCheck(context, fromError?.purpose ?? FaceCheckPurpose.registration, fromError: fromError);
+    if (ok && mounted) {
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _faceDone = true;
+        _error = null;
+      });
+    }
+    return ok;
+  }
+
+  Widget _faceCard() => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: DjCard(
+      border: _faceDone ? DJ.green : DJ.accent,
+      borderWidth: 2,
+      onTap: _busy ? null : () => _doFaceCheck(),
+      child: Row(
+        children: [
+          IconTile(_faceDone ? Symbols.verified_user_rounded : Symbols.face_retouching_natural_rounded, size: 48, bg: _faceDone ? DJ.greenSoft : DJ.accentSoft, fg: _faceDone ? DJ.green : DJ.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_faceDone ? 'Face check done' : 'Step 1 · Face check', style: dj(15.5, weight: 800)),
+                Text(_faceDone ? 'Thanks. You can send your documents.' : 'A quick live check with your camera. Do this first.', style: dj(12.5, color: DJ.mute)),
+              ],
+            ),
+          ),
+          Icon(_faceDone ? Symbols.check_circle_rounded : Symbols.chevron_right_rounded, color: _faceDone ? DJ.green : DJ.faint, fill: 1),
+        ],
+      ),
+    ),
+  );
+
   Future<void> _submit() async {
     if (!_canSubmit) return;
     FocusScope.of(context).unfocus();
@@ -649,6 +749,29 @@ class _KycScreenState extends State<KycScreen> {
     } on ApiException catch (e) {
       if (e.status >= 400 && e.status < 500) {
         _submissionKey = null;
+      }
+      // The server wants the live face check first: open it, then send again on its own.
+      if (mounted && _isFaceCheck(e) && e.code != 'FACE_CHECK_REFUSED') {
+        setState(() => _busy = false);
+        final waiting = e.code == 'FACE_CHECK_IN_REVIEW';
+        if (!waiting && !_faceResent) {
+          final passed = await _doFaceCheck(fromError: e);
+          if (passed && mounted) {
+            _faceResent = true;
+            return _submit();
+          }
+          if (mounted) setState(() => _error = 'Tap “Face check” above to finish it, then send again.');
+          return;
+        }
+        // The face check is sent and a person must look at it first: say so, then take them out.
+        _faceResent = false;
+        if (mounted) await _showFaceWaiting(e.message);
+        if (mounted && widget.resubmission) {
+          Navigator.pop(context);
+        } else if (mounted) {
+          setState(() => _error = 'Your face check is being reviewed. Send again after you get our SMS.');
+        }
+        return;
       }
       if (mounted) {
         setState(() => _error = _apiMessage(e));
@@ -793,6 +916,7 @@ class _KycScreenState extends State<KycScreen> {
                       _confirmedPartnerCode == null &&
                       (_managerLoading || _managerChecked))
                     _managerCard(),
+                  _faceCard(),
                   _documentCard(
                     'selfie',
                     Symbols.face_rounded,

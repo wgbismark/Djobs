@@ -77,7 +77,7 @@ const storeBuild = bool.fromEnvironment('STORE');
 void openSignIn(BuildContext context, {required String lead, required Future<void> Function(BuildContext, Json, String) enter, Future<void> Function()? demo, String? demoLabel}) {
   djPush(
     context,
-    PhoneSignInScreen(lead: lead, onSignedIn: (u, n) => enter(context, u, n), onDemo: storeBuild ? null : demo, demoLabel: demoLabel),
+    PhoneSignInScreen(lead: lead, onSignedIn: (u, n) => enter(context, u, n), onDemo: null, demoLabel: demoLabel),
   );
 }
 
