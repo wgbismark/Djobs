@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,8 +14,6 @@ import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/ghana_phone.dart';
 import 'package:djobs/core/auth/face_check_screen.dart';
 import 'package:djobs/core/maps/maps.dart';
-import 'package:djobs/core/data/models.dart' show Address;
-import 'package:djobs/customer/screens/onboarding/add_address_screen.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
@@ -51,6 +50,66 @@ class _KycScreenState extends State<KycScreen> {
   bool _managerLoading = false, _managerChecked = false;
   List<Json> _others = const [];
   static const _spotKey = 'artisan_signup_spot';
+
+  /// Tapped Continue with something missing: mark each missing field in red.
+  bool _tried = false;
+  final _cardField = GlobalKey();
+  final _momoField = GlobalKey();
+  final _spotField = GlobalKey();
+  final _faceField = GlobalKey();
+  final _proofField = GlobalKey();
+  bool get _showMissing => _tried && !widget.resubmission;
+  bool get _momoNumberOk => GhanaPhone.valid(_momo.text);
+  bool get _selfieOk =>
+      _documents.any((d) => d.kind == 'selfie') || (_faceDone && !_selfieNeeded);
+  bool get _proofOk => _count('certificate') > 0 || _count('proof_of_work') >= 2;
+
+  /// Continue: send when everything is there, else show (and scroll to) what's missing.
+  void _continue() {
+    if (_missingRequirements.isEmpty) {
+      _submit();
+      return;
+    }
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _tried = true);
+    final first = widget.resubmission
+        ? null
+        : !_cardOk
+        ? _cardField
+        : _network == null || !_momoNumberOk
+        ? _momoField
+        : _spot == null
+        ? _spotField
+        : !_selfieOk
+        ? _faceField
+        : !_proofOk
+        ? _proofField
+        : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = first?.currentContext;
+      if (!mounted || c == null) return;
+      Scrollable.ensureVisible(
+        c,
+        alignment: .15,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Widget _missingNote(String text) => Padding(
+    padding: const EdgeInsets.only(top: 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Symbols.error_rounded, size: 16, color: DJ.red, fill: 1),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(text, style: dj(12.5, color: DJ.red, weight: 650, height: 1.35)),
+        ),
+      ],
+    ),
+  );
 
   static final _cardRe = RegExp(r'^GHA-\d{9}-\d$');
   bool get _cardOk => _cardRe.hasMatch(_card.text.trim().toUpperCase());
@@ -290,27 +349,20 @@ class _KycScreenState extends State<KycScreen> {
     );
   }
 
-  Future<void> _pickOnMap() async {
-    final a = await Navigator.of(context).push<Address>(
-      MaterialPageRoute(
-        builder: (_) =>
-            AddAddressScreen(pickOnly: true, title: 'Where are you based?'),
-      ),
-    );
-    if (a == null || a.lat == null || a.lng == null || !mounted) return;
-    await _keepSpot(
-      LatLng(a.lat!, a.lng!),
-      [a.line, a.area].where((x) => x.isNotEmpty).join(', '),
-    );
-  }
-
   Widget _spotCard() {
     final at = _spot;
+    final missing = _showMissing && at == null;
     return DjField(
+      key: _spotField,
       label: 'Where are you based?',
-      helper: 'We use this to send you jobs nearby. Customers don’t see it.',
-      child: DjCard(
+      helper: missing ? null : 'We use this to send you jobs nearby. Customers don’t see it.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+      DjCard(
         padding: const EdgeInsets.all(12),
+        border: missing ? DJ.red : null,
+        borderWidth: missing ? 2 : 1,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -343,33 +395,22 @@ class _KycScreenState extends State<KycScreen> {
               ),
               const SizedBox(height: 10),
             ],
-            Row(
-              children: [
-                Expanded(
-                  child: DjButton(
-                    _locating
-                        ? 'Finding you…'
-                        : (at == null ? 'Use my location' : 'Update'),
-                    loading: _locating,
-                    height: 44,
-                    icon: Symbols.my_location_rounded,
-                    onPressed: _locating || _busy ? null : _useHere,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DjButton(
-                    'Pick on map',
-                    variant: BtnVariant.secondary,
-                    height: 44,
-                    icon: Symbols.map_rounded,
-                    onPressed: _locating || _busy ? null : _pickOnMap,
-                  ),
-                ),
-              ],
+            DjButton(
+              _locating
+                  ? 'Finding you…'
+                  : (at == null ? 'Use my current location' : 'Update my location'),
+              loading: _locating,
+              height: 46,
+              variant: at == null ? BtnVariant.primary : BtnVariant.secondary,
+              icon: Symbols.my_location_rounded,
+              onPressed: _locating || _busy ? null : _useHere,
             ),
           ],
         ),
+      ),
+          if (missing)
+            _missingNote('Tap “Use my current location” so we can send you jobs nearby.'),
+        ],
       ),
     );
   }
@@ -533,6 +574,13 @@ class _KycScreenState extends State<KycScreen> {
     final count = _count(kind);
     final done = multiple ? count >= 2 : count > 0;
     final busy = _uploading.contains(kind);
+    final missing = _showMissing &&
+        !done &&
+        switch (kind) {
+          'selfie' => !_selfieOk,
+          'proof_of_work' || 'certificate' => !_proofOk,
+          _ => false,
+        };
     final detail = switch (kind) {
       'proof_of_work' => '$count of 2 required · up to 3 photos',
       'certificate' =>
@@ -542,13 +590,18 @@ class _KycScreenState extends State<KycScreen> {
       _ => count > 0 ? 'Uploaded · tap to replace' : subtitle,
     };
     return Padding(
+      key: kind == 'proof_of_work' ? _proofField : null,
       padding: const EdgeInsets.only(bottom: 10),
       child: DjCard(
         onTap: _busy || (kind == 'proof_of_work' && count >= 3)
             ? null
             : () => _addDocument(kind),
-        border: done ? DJ.teal : null,
-        borderWidth: done ? 2 : 1,
+        border: done
+            ? DJ.teal
+            : missing
+            ? DJ.red
+            : null,
+        borderWidth: done || missing ? 2 : 1,
         child: Row(
           children: [
             IconTile(icon, size: 46, radius: 14),
@@ -558,7 +611,14 @@ class _KycScreenState extends State<KycScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: dj(15, weight: 750)),
-                  Text(detail, style: dj(12.5, color: DJ.mute)),
+                  Text(
+                    detail,
+                    style: dj(
+                      12.5,
+                      color: missing ? DJ.red : DJ.mute,
+                      weight: missing ? 650 : 400,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -597,8 +657,21 @@ class _KycScreenState extends State<KycScreen> {
     } on String catch (message) {
       if (!mounted) return null;
       if (message == dualAppLocation) {
-        // This phone copy can't read GPS: pin it on the map instead.
-        await _pickOnMap();
+        await showDjSheet<void>(
+          context,
+          builder: (ctx) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Symbols.location_off_rounded, size: 40, color: DJ.gold),
+              const SizedBox(height: 10),
+              Text('Open the main D-JOBS app', textAlign: TextAlign.center, style: djDisplay(22)),
+              const SizedBox(height: 8),
+              Text(dualAppLocation, textAlign: TextAlign.center, style: dj(14, color: DJ.mute, height: 1.45)),
+              const SizedBox(height: 18),
+              DjButton('OK', onPressed: () => Navigator.pop(ctx)),
+            ],
+          ),
+        );
         return null;
       }
       final gpsOff = !await Geolocator.isLocationServiceEnabled();
@@ -618,8 +691,8 @@ class _KycScreenState extends State<KycScreen> {
             const SizedBox(height: 8),
             Text(
               gpsOff
-                  ? 'Your phone’s location (GPS) is off. Turn it on, come back and tap Submit again.'
-                  : 'D-JOBS needs your location once to register you and to send you jobs nearby. In Settings, tap Permissions → Location → Allow, then come back and tap Submit again.',
+                  ? 'Your phone’s location (GPS) is off. Turn it on, come back and tap “Use my current location” again.'
+                  : 'D-JOBS needs your location once to register you and to send you jobs nearby. In Settings, tap Permissions → Location → Allow, then come back and tap “Use my current location” again.',
               textAlign: TextAlign.center,
               style: dj(14, color: DJ.mute, height: 1.45),
             ),
@@ -632,16 +705,6 @@ class _KycScreenState extends State<KycScreen> {
                 gpsOff
                     ? Geolocator.openLocationSettings()
                     : Geolocator.openAppSettings();
-              },
-            ),
-            const SizedBox(height: 8),
-            DjButton(
-              'Pick my location on the map instead',
-              variant: BtnVariant.secondary,
-              icon: Symbols.map_rounded,
-              onPressed: () {
-                Navigator.pop(ctx);
-                _pickOnMap();
               },
             ),
             const SizedBox(height: 6),
@@ -698,25 +761,10 @@ class _KycScreenState extends State<KycScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Thanks! Your partner manager is checking it now. We will send you an SMS when it is done. Then come back here and tap “Send updated documents”.',
+              'Waiting for approval. We’ll send you an SMS when it’s done.',
               textAlign: TextAlign.center,
               style: dj(14, color: DJ.mute, height: 1.45),
             ),
-            if (serverMessage.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: DJ.gold.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  serverMessage,
-                  textAlign: TextAlign.center,
-                  style: dj(13, color: DJ.goldInk, height: 1.4),
-                ),
-              ),
-            ],
             const SizedBox(height: 18),
             DjButton('OK, got it', onPressed: () => Navigator.pop(sheetContext)),
           ],
@@ -747,9 +795,14 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   Widget _faceCard() => Padding(
+    key: _faceField,
     padding: const EdgeInsets.only(bottom: 12),
     child: DjCard(
-      border: _faceDone ? DJ.green : DJ.accent,
+      border: _faceDone
+          ? DJ.green
+          : _showMissing && !_selfieOk
+          ? DJ.red
+          : DJ.accent,
       borderWidth: 2,
       onTap: _busy ? null : () => _doFaceCheck(),
       child: Row(
@@ -762,6 +815,11 @@ class _KycScreenState extends State<KycScreen> {
               children: [
                 Text(_faceDone ? 'Face check done' : 'Step 1 · Face check', style: dj(15.5, weight: 800)),
                 Text(_faceDone ? 'Thanks. Its photo is used as your selfie.' : 'A quick live check with your camera. It also takes your selfie.', style: dj(12.5, color: DJ.mute)),
+                if (_showMissing && !_selfieOk)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('Needed: tap here to do it', style: dj(12.5, weight: 700, color: DJ.red)),
+                  ),
               ],
             ),
           ),
@@ -827,7 +885,13 @@ class _KycScreenState extends State<KycScreen> {
             if (_spotLabel != null && _spotLabel!.isNotEmpty)
               'address': _spotLabel,
           },
-        }, key: _submissionKey);
+        }, key: _submissionKey).catchError((Object e) async {
+          if (e is! ApiException || e.status != 409 || me.kycStatus != 'rejected') throw e;
+          return api.resubmitKyc(
+            _documents.map((document) => document.id).toList(),
+            key: ApiClient.newKey(),
+          );
+        });
       }
 
       final artisan = response['artisan'];
@@ -887,7 +951,7 @@ class _KycScreenState extends State<KycScreen> {
         if (mounted && widget.resubmission) {
           Navigator.pop(context);
         } else if (mounted) {
-          setState(() => _error = 'Your face check is being reviewed. Send again after you get our SMS.');
+          setState(() => _error = 'Your face check is waiting for approval. We’ll SMS you.');
         }
         return;
       }
@@ -956,6 +1020,7 @@ class _KycScreenState extends State<KycScreen> {
                   const SizedBox(height: 22),
                   if (!widget.resubmission) ...[
                     DjField(
+                      key: _cardField,
                       label: 'Ghana Card number',
                       helper: 'Type the 10 numbers after GHA-. The dash is added for you.',
                       child: DjInput(
@@ -965,19 +1030,25 @@ class _KycScreenState extends State<KycScreen> {
                         mono: true,
                         keyboardType: TextInputType.number,
                         inputFormatters: [GhanaCardFormatter()],
-                        error:
-                            _card.text.isNotEmpty &&
-                                _card.text.length >= 15 &&
-                                !_cardOk
+                        error: _showMissing && _card.text.trim().isEmpty
+                            ? 'Enter your Ghana Card number'
+                            : (_card.text.isNotEmpty &&
+                                      _card.text.length >= 15 ||
+                                  _showMissing) &&
+                              !_cardOk
                             ? 'Check the format: GHA-#########-#'
                             : null,
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
                     DjField(
+                      key: _momoField,
                       label: 'Payout mobile money',
                       helper: 'Choose your network and the number where you receive earnings.',
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                      Row(
                         children: [
                           Expanded(
                             flex: 2,
@@ -986,6 +1057,11 @@ class _KycScreenState extends State<KycScreen> {
                                 horizontal: 10,
                                 vertical: 3,
                               ),
+                              border: _showMissing && _network == null
+                                  ? DJ.red
+                                  : null,
+                              borderWidth:
+                                  _showMissing && _network == null ? 2 : 1,
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _network,
@@ -1022,9 +1098,18 @@ class _KycScreenState extends State<KycScreen> {
                               hint: '024 555 0127',
                               keyboardType: TextInputType.phone,
                               inputFormatters: [GhanaPhoneFormatter()],
+                              error: _showMissing && !_momoNumberOk
+                                  ? (_momo.text.trim().isEmpty
+                                        ? 'Enter your MoMo number'
+                                        : 'Check the number')
+                                  : null,
                               onChanged: (_) => setState(() {}),
                             ),
                           ),
+                        ],
+                      ),
+                      if (_showMissing && _network == null)
+                        _missingNote('Choose your MoMo network.'),
                         ],
                       ),
                     ),
@@ -1094,7 +1179,7 @@ class _KycScreenState extends State<KycScreen> {
                   DjButton(
                     widget.resubmission ? 'Send updated documents' : 'Continue',
                     loading: _busy,
-                    onPressed: _canSubmit ? _submit : null,
+                    onPressed: _busy || _uploading.isNotEmpty ? null : _continue,
                   ),
                 ],
               ),

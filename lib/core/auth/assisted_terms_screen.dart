@@ -30,7 +30,7 @@ class _AssistedTermsScreenState extends State<AssistedTermsScreen> {
   late final _personName = TextEditingController(text: context.read<AccountStore>().name);
   final _ghanaCard = TextEditingController();
   String _helperKind = 'other';
-  String _language = 'English';
+  final String _language = 'English';
   bool _codeSent = false;
   bool _helperDeclares = false, _adult = false, _terms = false, _privacy = false, _biometric = false, _marketing = false;
   bool _busy = false;
@@ -41,7 +41,6 @@ class _AssistedTermsScreenState extends State<AssistedTermsScreen> {
   late final List<int?> _answers = List<int?>.filled(_checks.length, null);
 
   List<Json> get _checks => (widget.data['checks'] as List? ?? const []).whereType<Json>().toList();
-  List<String> get _languages => (widget.data['languages'] as List? ?? const ['English']).whereType<String>().toList();
   List<Json> get _points => (widget.data['points'] as List? ?? const []).whereType<Json>().toList();
 
   @override
@@ -208,13 +207,6 @@ class _AssistedTermsScreenState extends State<AssistedTermsScreen> {
                     DjInput(controller: _personName, hint: 'Your full name', onChanged: (_) => setState(() {})),
                     const SizedBox(height: 8),
                     DjInput(controller: _ghanaCard, hint: 'Ghana Card number (optional)'),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: _languages.contains(_language) ? _language : _languages.first,
-                      decoration: const InputDecoration(labelText: 'Language read aloud'),
-                      items: [for (final language in _languages) DropdownMenuItem(value: language, child: Text(language))],
-                      onChanged: (v) => setState(() => _language = v ?? _language),
-                    ),
                     SectionLabel('Points explained'),
                     for (final point in _points)
                       DjCard(

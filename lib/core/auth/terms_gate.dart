@@ -218,9 +218,6 @@ class _TermsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final view = shown ?? data;
     final points = view['points'] is List ? (view['points'] as List).whereType<Json>().toList() : const <Json>[];
-    final english = TermsLanguages.label(language) == 'English';
-    final notTranslated = !english && !switching && (shown == null || (shown!['language'] is String && TermsLanguages.label(shown!['language'] as String) != TermsLanguages.label(language)));
-    final languages = data['languages'] is List ? (data['languages'] as List).whereType<String>().toList() : const ['English'];
     final docs = data['documents'] is List ? (data['documents'] as List).whereType<String>().toList() : const <String>[];
     final done = _required.where((v) => v).length;
     return Scaffold(
@@ -263,25 +260,6 @@ class _TermsPage extends StatelessWidget {
                             ),
                           ),
                       ],
-                    ),
-                  ],
-                  if (languages.length > 1) ...[
-                    SectionLabel('Language'),
-                    TermsLanguages(languages: languages, value: languages.contains(language) ? language : languages.first, loading: switching, onChanged: onLanguage),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      child: !notTranslated
-                          ? const SizedBox(width: double.infinity)
-                          : Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(top: 10),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(12)),
-                              child: Text(
-                                'The key points are shown in English for now. Your choice of ${TermsLanguages.label(language)} is saved with your agreement. If you need help, ask someone you trust to read them to you.',
-                                style: dj(12.5, color: DJ.goldInk, height: 1.4, weight: 650),
-                              ),
-                            ),
                     ),
                   ],
                   SectionLabel(

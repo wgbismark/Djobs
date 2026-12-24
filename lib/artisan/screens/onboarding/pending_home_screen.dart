@@ -92,6 +92,35 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
     );
   }
 
+  /// Not approved: go through registration again, with what they entered kept.
+  Future<void> _startAgain() async {
+    final go = await showDjSheet<bool>(
+      context,
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: IconTile(Symbols.restart_alt_rounded, size: 56, bg: DJ.goldSoft, fg: DJ.goldDeep),
+          ),
+          const SizedBox(height: 12),
+          Text('Start again?', textAlign: TextAlign.center, style: djDisplay(21, weight: 800)),
+          const SizedBox(height: 6),
+          Text(
+            'Check your details, fix what was wrong and send your documents again. Your details are kept, so it’s quick.',
+            textAlign: TextAlign.center,
+            style: dj(14, color: DJ.mute, height: 1.45),
+          ),
+          const SizedBox(height: 18),
+          DjButton('Start again', icon: Symbols.arrow_forward_rounded, onPressed: () => Navigator.pop(sheet, true)),
+          const SizedBox(height: 8),
+          DjButton('Not now', variant: BtnVariant.secondary, onPressed: () => Navigator.pop(sheet, false)),
+        ],
+      ),
+    );
+    if (go == true && mounted) context.read<SessionStore>().backToProfile();
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = context.watch<SessionStore>().me!;
@@ -113,7 +142,7 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
     final message = needsInfo
         ? 'Our team needs more information before they can finish reviewing your profile.'
         : rejected
-        ? 'Please review the decision and contact D-JOBS support if you need help.'
+        ? 'You can fix your details and send your registration again.'
         : makerApproved
         ? 'The review is complete. A separate checker must confirm your profile before jobs and payouts unlock.'
         : 'Your documents are with the verification team. You can explore your artisan home while they review them.';
@@ -260,7 +289,7 @@ physics: const AlwaysScrollableScrollPhysics(),
                             faceDone
                                 ? 'Checked'
                                 : faceWaiting
-                                ? 'A person is checking it. We’ll send you an SMS.'
+                                ? 'Waiting for approval. We’ll SMS you.'
                                 : faceRefused
                                 ? 'Not accepted. Contact D-JOBS support.'
                                 : _faceState == null
@@ -355,16 +384,25 @@ physics: const AlwaysScrollableScrollPhysics(),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Your face check is with a person now. When you get our SMS, come back and update your documents.',
+                                'Face check waiting for approval. We’ll SMS you.',
                                 style: dj(13, color: DJ.goldInk, weight: 650, height: 1.4),
                               ),
                             ),
                           ],
                         ),
                       ),
+                    if (rejected) ...[
+                      DjButton(
+                        'Start registration again',
+                        variant: BtnVariant.gold,
+                        icon: Symbols.restart_alt_rounded,
+                        onPressed: _startAgain,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     DjButton(
                       needsInfo && !faceWaiting ? 'Update documents' : 'Refresh status',
-                      variant: BtnVariant.gold,
+                      variant: rejected ? BtnVariant.secondary : BtnVariant.gold,
                       icon: needsInfo && !faceWaiting
                           ? Symbols.upload_rounded
                           : Symbols.refresh_rounded,

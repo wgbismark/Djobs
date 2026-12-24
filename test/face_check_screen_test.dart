@@ -399,7 +399,7 @@ void main() {
       'latest': {'message': 'Your check is being reviewed.'},
     }, purpose: 'registration');
 
-    expect(find.text('Your check is being reviewed.'), findsOneWidget);
+    expect(find.text('You can continue your registration.'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
     expect(find.text('Start face check'), findsNothing);
   });
@@ -447,7 +447,10 @@ void main() {
     await _settle(tester);
 
     expect(find.text('Waiting for approval'), findsOneWidget);
-    expect(find.text('Your request is waiting for review.'), findsOneWidget);
+    expect(
+      find.text('Your face check was sent. You don’t need to do anything now.'),
+      findsOneWidget,
+    );
     expect(find.text('Refresh status'), findsOneWidget);
   });
 
@@ -461,8 +464,8 @@ void main() {
       },
     });
 
-    expect(find.text('Face check in progress'), findsOneWidget);
-    expect(find.text('Your request is being processed.'), findsOneWidget);
+    expect(find.text('Checking your face…'), findsOneWidget);
+    expect(find.text('Please keep this screen open.'), findsOneWidget);
     expect(find.text('Refresh status'), findsOneWidget);
     expect(api.statusCalls, 1);
 
@@ -496,7 +499,16 @@ void main() {
         'latest': {'message': 'Server says $state'},
       });
 
-      expect(find.text('Server says $state'), findsOneWidget);
+      expect(
+        find.text(
+          state == 'review'
+              ? 'Waiting for approval'
+              : state == 'checking'
+              ? 'Checking your face…'
+              : 'Server says $state',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text('Start face check'),
         state == 'asked' ? findsOneWidget : findsNothing,

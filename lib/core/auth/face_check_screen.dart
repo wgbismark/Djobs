@@ -328,9 +328,16 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
           ApiFile('liveness[]', 'frame$i.jpg', f),
       ],
     );
-    // The same photo can stand in for the registration selfie.
-    FaceCheckPhoto.keep(shot.selfie);
-    if (mounted) widget.onPhoto?.call(shot.selfie);
+    // Only a photo the check accepted (passed, or sent to a person) stands in for the
+    // registration selfie; a refused try never does.
+    const accepted = {'passed', 'approved', 'review', 'checking'};
+    if (!mounted) return;
+    if (accepted.contains(_faceCheckState)) {
+      FaceCheckPhoto.keep(shot.selfie);
+      widget.onPhoto?.call(shot.selfie);
+    } else {
+      FaceCheckPhoto.clear();
+    }
   }
 
   Future<void> _submit({
@@ -597,11 +604,11 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
             icon: Symbols.hourglass_top_rounded,
             color: DJ.gold,
             title: state == 'checking'
-                ? 'Face check in progress'
+                ? 'Checking your face…'
                 : 'Waiting for approval',
             subtitle: state == 'checking'
-                ? 'Your request was received and is being processed.'
-                : 'Someone is reviewing it. We will send you an SMS.',
+                ? 'This takes a few seconds.'
+                : 'We’ll send you an SMS when it’s done.',
           )
         : rejected && !notRequired
         ? _Hero(
@@ -680,11 +687,13 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                               color: DJ.gold,
                               icon: Symbols.sms_rounded,
                               label: state == 'checking'
-                                  ? 'Request in progress'
-                                  : 'Waiting for review',
-                              message: latestMessage ?? 'Someone will review your face check. We will send you an SMS when it is done.',
+                                  ? 'Checking'
+                                  : 'Sent',
+                              message: state == 'checking'
+                                  ? 'Please keep this screen open.'
+                                  : 'Your face check was sent. You don’t need to do anything now.',
                               note: registrationReview
-                                  ? 'You can continue with registration while your partner manager reviews it.'
+                                  ? 'You can continue your registration.'
                                   : null,
                             ),
                           )

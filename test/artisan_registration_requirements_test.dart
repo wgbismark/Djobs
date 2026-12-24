@@ -43,7 +43,7 @@ void main() {
         skillCount: 0,
         experienceValid: true,
       ),
-      ['Choose your region or district', 'Choose at least one skill'],
+      ['Choose your region and district', 'Choose at least one skill'],
     );
     expect(
       artisanProfileMissingRequirements(

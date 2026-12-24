@@ -32,7 +32,7 @@ List<String> artisanProfileMissingRequirements({
 }) => [
   if (!fullNameValid) 'Enter your first and last name',
   if (!tradeSelected) 'Choose at least one service',
-  if (!requiredLocationSelected) 'Choose your region or district',
+  if (!requiredLocationSelected) 'Choose your region and district',
   if (skillCount < 1) 'Choose at least one skill',
   if (!experienceValid) 'Enter your years of experience (0 if you’re new)',
 ];
@@ -86,9 +86,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     tradeSelected: _tradeCode.isNotEmpty,
     requiredLocationSelected:
         _options != null &&
-        (_options!.regions.isEmpty
-            ? _districtCode.isNotEmpty
-            : _regionCode.isNotEmpty),
+        (_options!.regions.isEmpty || _regionCode.isNotEmpty) &&
+        (_options!.districts.isEmpty || _districtCode.isNotEmpty),
     skillCount: _skillCount,
     experienceValid: _yearsOk,
   );
@@ -99,10 +98,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (_lastName.text.trim().isEmpty) return _lastNameKey;
     if (_tradeCode.isEmpty) return _tradeKey;
     if (_options != null &&
-        (_options!.regions.isEmpty
-            ? _districtCode.isEmpty
-            : _regionCode.isEmpty)) {
-      return _options!.regions.isEmpty ? _districtKey : _regionKey;
+        _options!.regions.isNotEmpty &&
+        _regionCode.isEmpty) {
+      return _regionKey;
+    }
+    if (_options != null &&
+        _options!.districts.isNotEmpty &&
+        _districtCode.isEmpty) {
+      return _districtKey;
     }
     if (_skillCount == 0) return _tradeKey;
     return _yearsKey;
@@ -113,9 +116,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (_lastName.text.trim().isEmpty) return _lastNameFocus;
     if (_tradeCode.isEmpty) return null;
     if (_options != null &&
-        (_options!.regions.isEmpty
-            ? _districtCode.isEmpty
-            : _regionCode.isEmpty)) {
+        ((_options!.regions.isNotEmpty && _regionCode.isEmpty) ||
+            (_options!.districts.isNotEmpty && _districtCode.isEmpty))) {
       return null;
     }
     if (_skillCount == 0) return null;
@@ -453,6 +455,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 horizontal: 14,
                                 vertical: 4,
                               ),
+                              border: _attemptedContinue && _regionCode.isEmpty
+                                  ? DJ.red
+                                  : null,
+                              borderWidth:
+                                  _attemptedContinue && _regionCode.isEmpty ? 2 : 1,
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
                                   value: _regionCode.isEmpty
@@ -475,6 +482,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                   ],
                                   onChanged: (code) => setState(() {
                                     _regionCode = code ?? _regionCode;
+                                    // A district from another region no longer fits.
                                     final d = options.districts
                                         .where((d) => d.code == _districtCode)
                                         .firstOrNull;
@@ -501,9 +509,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     if (options.districts.isNotEmpty)
                       DjField(
                         key: _districtKey,
-                        label: options.regions.isEmpty
-                            ? 'Your district'
-                            : 'Your district (optional)',
+                        label: 'Your district',
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -511,6 +517,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
                               ),
+                              border: _attemptedContinue && _districtCode.isEmpty
+                                  ? DJ.red
+                                  : null,
+                              borderWidth:
+                                  _attemptedContinue && _districtCode.isEmpty ? 2 : 1,
                               onTap: () => _chooseDistrict(options.districts),
                               child: Row(
                                 children: [
@@ -551,9 +562,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 ],
                               ),
                             ),
-                            if (_attemptedContinue &&
-                                options.regions.isEmpty &&
-                                _districtCode.isEmpty)
+                            if (_attemptedContinue && _districtCode.isEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 7),
                                 child: Text(

@@ -2,7 +2,7 @@ name: djobs
 description: "D-JOBS — customer and artisan apps in one."
 publish_to: 'none'
 
-version: 1.0.25+27
+version: 1.0.27+29
 
 environment:
   sdk: ^3.14.0

@@ -56,6 +56,7 @@ class TradeSkillsPicker extends StatelessWidget {
     if (preselect != null && !start.skills.contains(preselect)) {
       start.skills.add(preselect);
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     final result = await Navigator.of(context).push<_EditResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -82,9 +83,20 @@ class TradeSkillsPicker extends StatelessWidget {
       }
     }
     onChanged(next);
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   Future<void> _add(BuildContext context) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final choice = await Navigator.of(context).push<(String, String?)>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -171,7 +183,8 @@ class TradeSkillsPicker extends StatelessWidget {
                             trade: _option(p.trade),
                             pick: p,
                             main: i == 0,
-                            nameOf: (code) => _skillName(_option(p.trade), code),
+                            nameOf: (code) =>
+                                _skillName(_option(p.trade), code),
                             pendingCodes: pendingCodes,
                             onEdit: () => _edit(context, p.trade),
                             onRemove: () => _remove(context, p),
@@ -328,95 +341,145 @@ class _TradeCard extends StatelessWidget {
     const shownMax = 6;
     return Semantics(
       button: true,
-      label: '${trade.name}, ${pick.count} skills${main ? ', main service' : ''}',
+      label:
+          '${trade.name}, ${pick.count} skills${main ? ', main service' : ''}',
       child: Tap(
         onTap: onEdit,
         child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-        decoration: BoxDecoration(
-          color: DJ.white,
-          borderRadius: BorderRadius.circular(DJ.rCard),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [trade.color.withValues(alpha: DJ.isDark ? .22 : .12), DJ.white],
-            stops: const [0, .6],
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+          decoration: BoxDecoration(
+            color: DJ.white,
+            borderRadius: BorderRadius.circular(DJ.rCard),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                trade.color.withValues(alpha: DJ.isDark ? .22 : .12),
+                DJ.white,
+              ],
+              stops: const [0, .6],
+            ),
+            border: Border.all(
+              color: trade.color.withValues(alpha: main ? .6 : .25),
+              width: main ? 1.6 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: trade.color.withValues(alpha: .12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-          border: Border.all(color: trade.color.withValues(alpha: main ? .6 : .25), width: main ? 1.6 : 1),
-          boxShadow: [BoxShadow(color: trade.color.withValues(alpha: .12), blurRadius: 18, offset: const Offset(0, 6))],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                _Bounce(
-                  trigger: pick.count,
-                  child: IconTile(trade.icon, size: 46, radius: 14, fill: true, bg: trade.color, fg: DJ.white),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(child: Text(trade.name, style: dj(15.5, weight: 800))),
-                          if (main) ...[
-                            const SizedBox(width: 6),
-                            Icon(Symbols.star_rounded, size: 16, fill: 1, color: DJ.gold),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _Bounce(
+                    trigger: pick.count,
+                    child: IconTile(
+                      trade.icon,
+                      size: 46,
+                      radius: 14,
+                      fill: true,
+                      bg: trade.color,
+                      fg: DJ.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                trade.name,
+                                style: dj(15.5, weight: 800),
+                              ),
+                            ),
+                            if (main) ...[
+                              const SizedBox(width: 6),
+                              Icon(
+                                Symbols.star_rounded,
+                                size: 16,
+                                fill: 1,
+                                color: DJ.gold,
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (main) 'Main service',
-                          pick.count == 1 ? '1 skill' : '${pick.count} skills',
-                          if (waiting > 0) '$waiting waiting for approval',
-                        ].join(' · '),
-                        style: dj(12.5, color: DJ.mute, weight: 650),
-                      ),
-                    ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            if (main) 'Main service',
+                            pick.count == 1
+                                ? '1 skill'
+                                : '${pick.count} skills',
+                            if (waiting > 0) '$waiting waiting for approval',
+                          ].join(' · '),
+                          style: dj(12.5, color: DJ.mute, weight: 650),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Icon(Symbols.chevron_right_rounded, color: DJ.faint),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final (name, w) in names.take(shownMax))
-                  _MiniChip(name, waiting: w, tint: trade.color, ink: trade.ink),
-                if (names.length > shownMax)
-                  _MiniChip('+${names.length - shownMax} more', muted: true),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: onEdit,
-                  icon: Icon(Symbols.edit_rounded, size: 16, color: trade.ink),
-                  label: Text('Edit skills', style: dj(13, weight: 750, color: trade.ink)),
-                ),
-                if (onMakeMain != null)
+                  Icon(Symbols.chevron_right_rounded, color: DJ.faint),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (name, w) in names.take(shownMax))
+                    _MiniChip(
+                      name,
+                      waiting: w,
+                      tint: trade.color,
+                      ink: trade.ink,
+                    ),
+                  if (names.length > shownMax)
+                    _MiniChip('+${names.length - shownMax} more', muted: true),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: onEdit,
+                    icon: Icon(
+                      Symbols.edit_rounded,
+                      size: 16,
+                      color: trade.ink,
+                    ),
+                    label: Text(
+                      'Edit skills',
+                      style: dj(13, weight: 750, color: trade.ink),
+                    ),
+                  ),
+                  if (onMakeMain != null)
+                    TextButton(
+                      onPressed: onMakeMain,
+                      child: Text(
+                        'Make main',
+                        style: dj(13, weight: 700, color: DJ.mute),
+                      ),
+                    ),
+                  const Spacer(),
                   TextButton(
-                    onPressed: onMakeMain,
-                    child: Text('Make main', style: dj(13, weight: 700, color: DJ.mute)),
+                    onPressed: onRemove,
+                    child: Text(
+                      'Remove',
+                      style: dj(13, weight: 650, color: DJ.mute),
+                    ),
                   ),
-                const Spacer(),
-                TextButton(
-                  onPressed: onRemove,
-                  child: Text('Remove', style: dj(13, weight: 650, color: DJ.mute)),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -472,7 +535,13 @@ class _CountBadge extends StatelessWidget {
 }
 
 class _MiniChip extends StatelessWidget {
-  const _MiniChip(this.label, {this.waiting = false, this.muted = false, this.tint, this.ink});
+  const _MiniChip(
+    this.label, {
+    this.waiting = false,
+    this.muted = false,
+    this.tint,
+    this.ink,
+  });
   final String label;
   final bool waiting, muted;
   final Color? tint, ink;
@@ -481,7 +550,9 @@ class _MiniChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: waiting || muted ? DJ.sand : (tint ?? DJ.teal).withValues(alpha: DJ.isDark ? .26 : .14),
+      color: waiting || muted
+          ? DJ.sand
+          : (tint ?? DJ.teal).withValues(alpha: DJ.isDark ? .26 : .14),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
@@ -593,7 +664,13 @@ class _TradeTile extends StatelessWidget {
               width: chosen ? 1.8 : 1,
             ),
             boxShadow: chosen
-                ? [BoxShadow(color: trade.color.withValues(alpha: .22), blurRadius: 14, offset: const Offset(0, 5))]
+                ? [
+                    BoxShadow(
+                      color: trade.color.withValues(alpha: .22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
                 : null,
           ),
           child: Opacity(
@@ -616,7 +693,12 @@ class _TradeTile extends StatelessWidget {
                       scale: chosen ? 1 : 0,
                       duration: const Duration(milliseconds: 260),
                       curve: Curves.easeOutBack,
-                      child: Icon(Symbols.check_circle_rounded, size: 22, fill: 1, color: trade.color),
+                      child: Icon(
+                        Symbols.check_circle_rounded,
+                        size: 22,
+                        fill: 1,
+                        color: trade.color,
+                      ),
                     ),
                   ],
                 ),
@@ -627,7 +709,9 @@ class _TradeTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.topLeft,
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: compact ? 140 : 150),
+                      constraints: BoxConstraints(
+                        maxWidth: compact ? 140 : 150,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
@@ -636,7 +720,11 @@ class _TradeTile extends StatelessWidget {
                             trade.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: dj(compact ? 13 : 14, weight: 800, height: 1.2),
+                            style: dj(
+                              compact ? 13 : 14,
+                              weight: 800,
+                              height: 1.2,
+                            ),
                           ),
                           if (!compact && examples.isNotEmpty) ...[
                             const SizedBox(height: 3),
@@ -810,11 +898,22 @@ class _TradeChooserScreenState extends State<TradeChooserScreen> {
                             children: [
                               for (final (i, (t, s)) in skillHits.indexed) ...[
                                 if (i > 0)
-                                  Divider(height: 1, color: DJ.line, indent: 60),
+                                  Divider(
+                                    height: 1,
+                                    color: DJ.line,
+                                    indent: 60,
+                                  ),
                                 ListTile(
                                   enabled: !(full && _countOf(t.code) == 0),
-                                  leading: IconTile(t.icon, size: 36, radius: 10),
-                                  title: Text(s.name, style: dj(14.5, weight: 700)),
+                                  leading: IconTile(
+                                    t.icon,
+                                    size: 36,
+                                    radius: 10,
+                                  ),
+                                  title: Text(
+                                    s.name,
+                                    style: dj(14.5, weight: 700),
+                                  ),
                                   subtitle: Text(
                                     t.name,
                                     style: dj(12.5, color: DJ.mute),
@@ -870,6 +969,7 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
   final _search = TextEditingController();
   final _other = TextEditingController();
   final _otherFocus = FocusNode();
+  final _otherKey = GlobalKey();
   String _q = '';
   Timer? _debounce;
   List<TradeSkill> _suggest = const [];
@@ -894,19 +994,33 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Keep your changes?', textAlign: TextAlign.center, style: djDisplay(20, weight: 800)),
+          Text(
+            'Keep your changes?',
+            textAlign: TextAlign.center,
+            style: djDisplay(20, weight: 800),
+          ),
           const SizedBox(height: 6),
           Text(
-            _pick.count == 0 ? 'You haven’t picked any skill for ${_t.name} yet.' : 'You picked ${_pick.count} skill${_pick.count == 1 ? '' : 's'} for ${_t.name}.',
+            _pick.count == 0
+                ? 'You haven’t picked any skill for ${_t.name} yet.'
+                : 'You picked ${_pick.count} skill${_pick.count == 1 ? '' : 's'} for ${_t.name}.',
             textAlign: TextAlign.center,
             style: dj(14, color: DJ.mute),
           ),
           const SizedBox(height: 18),
           if (_pick.count > 0) ...[
-            DjButton('Keep them', icon: Symbols.check_rounded, onPressed: () => Navigator.pop(sheet, true)),
+            DjButton(
+              'Keep them',
+              icon: Symbols.check_rounded,
+              onPressed: () => Navigator.pop(sheet, true),
+            ),
             const SizedBox(height: 8),
           ],
-          DjButton(widget.isNew ? 'Don’t add ${_t.name}' : 'Discard changes', variant: BtnVariant.secondary, onPressed: () => Navigator.pop(sheet, false)),
+          DjButton(
+            widget.isNew ? 'Don’t add ${_t.name}' : 'Discard changes',
+            variant: BtnVariant.secondary,
+            onPressed: () => Navigator.pop(sheet, false),
+          ),
         ],
       ),
     );
@@ -915,8 +1029,37 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _otherFocus.addListener(_onOtherFocus);
+  }
+
+  void _onOtherFocus() {
+    if (!mounted) return;
+    setState(() {});
+    // Wait for the keyboard to open, then bring the box (and its suggestions) into view.
+    if (_otherFocus.hasFocus) _showOther(const Duration(milliseconds: 380));
+  }
+
+  /// Keeps the "Other skill" box and its suggestions above the keyboard.
+  void _showOther([Duration after = const Duration(milliseconds: 240)]) {
+    Future.delayed(after, () {
+      final c = _otherKey.currentContext;
+      if (!mounted || c == null || !c.mounted) return;
+      Scrollable.ensureVisible(
+        c,
+        alignment: 1,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
+    _otherFocus.removeListener(_onOtherFocus);
     _search.dispose();
     _other.dispose();
     _otherFocus.dispose();
@@ -932,17 +1075,30 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
         children: [
           Center(child: IconTile(_t.icon, size: 56)),
           const SizedBox(height: 12),
-          Text('Remove ${_t.name}?', textAlign: TextAlign.center, style: djDisplay(20, weight: 800)),
+          Text(
+            'Remove ${_t.name}?',
+            textAlign: TextAlign.center,
+            style: djDisplay(20, weight: 800),
+          ),
           const SizedBox(height: 6),
-          Text('You can add it again later.', textAlign: TextAlign.center, style: dj(14, color: DJ.mute)),
+          Text(
+            'You can add it again later.',
+            textAlign: TextAlign.center,
+            style: dj(14, color: DJ.mute),
+          ),
           const SizedBox(height: 18),
-          DjButton('Yes, remove it', variant: BtnVariant.secondary, onPressed: () => Navigator.pop(sheet, true)),
+          DjButton(
+            'Yes, remove it',
+            variant: BtnVariant.secondary,
+            onPressed: () => Navigator.pop(sheet, true),
+          ),
           const SizedBox(height: 8),
           DjButton('Keep it', onPressed: () => Navigator.pop(sheet, false)),
         ],
       ),
     );
-    if (ok == true && mounted) Navigator.pop(context, const _EditResult.remove());
+    if (ok == true && mounted)
+      Navigator.pop(context, const _EditResult.remove());
   }
 
   void _toggle(String code) {
@@ -974,6 +1130,7 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
       _suggest = local;
       _suggesting = true;
     });
+    _showOther();
     _debounce = Timer(const Duration(milliseconds: 380), () async {
       List<TradeSkill> found = local;
       try {
@@ -1000,6 +1157,7 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
         _suggest = found;
         _suggesting = false;
       });
+      _showOther();
     });
   }
 
@@ -1051,7 +1209,9 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
     final q = _q.trim().toLowerCase();
     final popular = _t.skills.where((s) => s.popular).toList();
     final rest = _t.skills.where((s) => !s.popular).toList();
-    final hits = q.isEmpty ? const <TradeSkill>[] : _t.skills.where((s) => s.matches(q)).toList();
+    final hits = q.isEmpty
+        ? const <TradeSkill>[]
+        : _t.skills.where((s) => s.matches(q)).toList();
     final kept = [
       for (final c in _pick.skills)
         if (_t.skill(c) == null) c,
@@ -1064,346 +1224,424 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
         if (!didPop) _leave();
       },
       child: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              children: [
-                TopBar(
-                  title: _t.name,
-                  sub: count == 0
-                      ? 'Tap the skills you do'
-                      : count == 1
-                      ? '1 skill chosen'
-                      : '$count skills chosen',
-                  onBack: _leave,
-                ),
-                Expanded(
-                  child: ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                    children: [
-                      Reveal(
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(22),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [_t.color, Color.lerp(_t.color, const Color(0xFF0B1B24), .35)!],
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                children: [
+                  TopBar(
+                    title: _t.name,
+                    sub: count == 0
+                        ? 'Tap the skills you do'
+                        : count == 1
+                        ? '1 skill chosen'
+                        : '$count skills chosen',
+                    onBack: _leave,
+                  ),
+                  Expanded(
+                    child: ListView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      children: [
+                        Reveal(
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  _t.color,
+                                  Color.lerp(
+                                    _t.color,
+                                    const Color(0xFF0B1B24),
+                                    .35,
+                                  )!,
+                                ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _t.color.withValues(alpha: .3),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
                             ),
-                            boxShadow: [BoxShadow(color: _t.color.withValues(alpha: .3), blurRadius: 20, offset: const Offset(0, 8))],
-                          ),
-                          child: Row(
-                            children: [
-                              _Bounce(
-                                trigger: count,
-                                child: Container(
-                                  width: 54,
-                                  height: 54,
-                                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(16)),
-                                  child: Icon(_t.icon, color: Colors.white, size: 30, fill: 1),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Tap each skill you do', style: dj(16, weight: 800, color: Colors.white)),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'Customers nearby who need it can find you. Change it any time.',
-                                      style: dj(12.5, color: Colors.white.withValues(alpha: .85), height: 1.35),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TweenAnimationBuilder<double>(
-                                tween: Tween(end: _t.skills.isEmpty ? 0 : (count / _t.skills.length).clamp(0, 1).toDouble()),
-                                duration: Duration(milliseconds: calm(context) ? 0 : 420),
-                                curve: Curves.easeOutCubic,
-                                builder: (_, v, _) => SizedBox(
-                                  width: 48,
-                                  height: 48,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      CircularProgressIndicator(
-                                        value: v,
-                                        strokeWidth: 4,
-                                        color: Colors.white,
-                                        backgroundColor: Colors.white.withValues(alpha: .25),
+                            child: Row(
+                              children: [
+                                _Bounce(
+                                  trigger: count,
+                                  child: Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: .18,
                                       ),
-                                      Text('$count', style: dj(16, weight: 900, color: Colors.white)),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Icon(
+                                      _t.icon,
+                                      color: Colors.white,
+                                      size: 30,
+                                      fill: 1,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Tap each skill you do',
+                                        style: dj(
+                                          16,
+                                          weight: 800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Customers nearby who need it can find you. Change it any time.',
+                                        style: dj(
+                                          12.5,
+                                          color: Colors.white.withValues(
+                                            alpha: .85,
+                                          ),
+                                          height: 1.35,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 8),
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween(
+                                    end: _t.skills.isEmpty
+                                        ? 0
+                                        : (count / _t.skills.length)
+                                              .clamp(0, 1)
+                                              .toDouble(),
+                                  ),
+                                  duration: Duration(
+                                    milliseconds: calm(context) ? 0 : 420,
+                                  ),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (_, v, _) => SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        CircularProgressIndicator(
+                                          value: v,
+                                          strokeWidth: 4,
+                                          color: Colors.white,
+                                          backgroundColor: Colors.white
+                                              .withValues(alpha: .25),
+                                        ),
+                                        Text(
+                                          '$count',
+                                          style: dj(
+                                            16,
+                                            weight: 900,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (_t.skills.length > 6)
+                          DjInput(
+                            controller: _search,
+                            hint: 'Search ${_t.name.toLowerCase()} skills',
+                            prefixIcon: Symbols.search_rounded,
+                            suffix: _q.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Clear',
+                                    icon: const Icon(Symbols.close_rounded),
+                                    onPressed: () => setState(() {
+                                      _search.clear();
+                                      _q = '';
+                                    }),
+                                  ),
+                            onChanged: (v) => setState(() => _q = v),
+                          ),
+                        if (q.isNotEmpty) ...[
+                          SectionLabel(
+                            hits.isEmpty ? 'No match' : 'Matching skills',
+                            top: 18,
+                          ),
+                          if (hits.isEmpty)
+                            DjCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'No ${_t.name.toLowerCase()} skill matches “${_q.trim()}”.',
+                                    style: dj(14, weight: 700),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  DjButton(
+                                    'Add “${_q.trim()}” as my own skill',
+                                    variant: BtnVariant.secondary,
+                                    icon: Symbols.add_rounded,
+                                    onPressed: full
+                                        ? null
+                                        : () {
+                                            _other.text = _q.trim();
+                                            setState(() {
+                                              _search.clear();
+                                              _q = '';
+                                            });
+                                            _addOther();
+                                          },
+                                  ),
+                                ],
                               ),
+                            )
+                          else
+                            _SkillList(
+                              skills: hits,
+                              selected: _pick.skills,
+                              onToggle: _toggle,
+                              color: _t.color,
+                              ink: _t.ink,
+                            ),
+                        ] else ...[
+                          if (popular.isNotEmpty) ...[
+                            SectionLabel('Popular', top: 18),
+                            _SkillList(
+                              skills: popular,
+                              selected: _pick.skills,
+                              onToggle: _toggle,
+                              color: _t.color,
+                              ink: _t.ink,
+                            ),
+                          ],
+                          if (rest.isNotEmpty) ...[
+                            SectionLabel(
+                              popular.isEmpty ? 'Skills' : 'More skills',
+                            ),
+                            _SkillList(
+                              skills: rest,
+                              selected: _pick.skills,
+                              onToggle: _toggle,
+                              color: _t.color,
+                              ink: _t.ink,
+                            ),
+                          ],
+                          if (_t.skills.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: Text(
+                                'This service has no list yet. Type the work you do below.',
+                                style: dj(13.5, color: DJ.mute),
+                              ),
+                            ),
+                        ],
+                        if (kept.isNotEmpty) ...[
+                          SectionLabel('Waiting for approval'),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final c in kept)
+                                _RemovableChip(
+                                  widget.skillNames[c] ?? c,
+                                  waiting:
+                                      widget.pendingCodes.contains(c) ||
+                                      widget.skillNames.containsKey(c),
+                                  onRemove: () =>
+                                      setState(() => _pick.skills.remove(c)),
+                                ),
                             ],
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_t.skills.length > 6)
-                        DjInput(
-                          controller: _search,
-                          hint: 'Search ${_t.name.toLowerCase()} skills',
-                          prefixIcon: Symbols.search_rounded,
-                          suffix: _q.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear',
-                                  icon: const Icon(Symbols.close_rounded),
-                                  onPressed: () => setState(() {
-                                    _search.clear();
-                                    _q = '';
-                                  }),
-                                ),
-                          onChanged: (v) => setState(() => _q = v),
-                        ),
-                      if (q.isNotEmpty) ...[
+                        ],
                         SectionLabel(
-                          hits.isEmpty ? 'No match' : 'Matching skills',
-                          top: 18,
+                          'Other skill',
+                          trailing: Text(
+                            '${_pick.newSkills.length} of ${TradePick.maxNewSkills}',
+                            style: dj(12.5, color: DJ.mute, weight: 650),
+                          ),
                         ),
-                        if (hits.isEmpty)
-                          DjCard(
-                            child: Column(
+                        Text(
+                          'Not in the list? Type it in your own words. It waits for approval by your partner manager.',
+                          style: dj(12.5, color: DJ.mute, height: 1.4),
+                        ),
+                        const SizedBox(height: 10),
+                        Column(
+                          key: _otherKey,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'No ${_t.name.toLowerCase()} skill matches “${_q.trim()}”.',
-                                  style: dj(14, weight: 700),
+                                Expanded(
+                                  child: DjInput(
+                                    controller: _other,
+                                    focusNode: _otherFocus,
+                                    hint: full
+                                        ? 'You added 3 of your own'
+                                        : 'e.g. Borehole pump repair',
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    textInputAction: TextInputAction.done,
+                                    inputFormatters: [
+                                      LengthLimitingTextInputFormatter(60),
+                                    ],
+                                    error: _otherError,
+                                    onChanged: full ? null : _onOther,
+                                    onSubmitted: (_) => _addOther(),
+                                  ),
                                 ),
-                                const SizedBox(height: 8),
-                                DjButton(
-                                  'Add “${_q.trim()}” as my own skill',
-                                  variant: BtnVariant.secondary,
-                                  icon: Symbols.add_rounded,
-                                  onPressed: full
-                                      ? null
-                                      : () {
-                                          _other.text = _q.trim();
-                                          setState(() {
-                                            _search.clear();
-                                            _q = '';
-                                          });
-                                          _addOther();
-                                        },
+                                const SizedBox(width: 8),
+                                IconBtn(
+                                  Symbols.add_rounded,
+                                  bg: DJ.navy,
+                                  color: DJ.paper,
+                                  size: 50,
+                                  onTap: full ? null : _addOther,
                                 ),
                               ],
                             ),
-                          )
-                        else
-                          _SkillList(
-                            skills: hits,
-                            selected: _pick.skills,
-                            onToggle: _toggle,
-                            color: _t.color,
-                            ink: _t.ink,
-                          ),
-                      ] else ...[
-                        if (popular.isNotEmpty) ...[
-                          SectionLabel('Popular', top: 18),
-                          _SkillList(
-                            skills: popular,
-                            selected: _pick.skills,
-                            onToggle: _toggle,
-                            color: _t.color,
-                            ink: _t.ink,
-                          ),
-                        ],
-                        if (rest.isNotEmpty) ...[
-                          SectionLabel(
-                            popular.isEmpty ? 'Skills' : 'More skills',
-                          ),
-                          _SkillList(
-                            skills: rest,
-                            selected: _pick.skills,
-                            onToggle: _toggle,
-                            color: _t.color,
-                            ink: _t.ink,
-                          ),
-                        ],
-                        if (_t.skills.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Text(
-                              'This service has no list yet. Type the work you do below.',
-                              style: dj(13.5, color: DJ.mute),
-                            ),
-                          ),
-                      ],
-                      if (kept.isNotEmpty) ...[
-                        SectionLabel('Waiting for approval'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final c in kept)
-                              _RemovableChip(
-                                widget.skillNames[c] ?? c,
-                                waiting: widget.pendingCodes.contains(c) ||
-                                    widget.skillNames.containsKey(c),
-                                onRemove: () =>
-                                    setState(() => _pick.skills.remove(c)),
+                            AnimatedSize(
+                              duration: Duration(
+                                milliseconds: calm(context) ? 0 : 220,
                               ),
+                              alignment: Alignment.topCenter,
+                              child: _suggest.isEmpty && !_suggesting
+                                  ? const SizedBox(width: double.infinity)
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Text(
+                                                'Did you mean?',
+                                                style: dj(13, weight: 750),
+                                              ),
+                                              if (_suggesting) ...[
+                                                const SizedBox(width: 8),
+                                                Spinner(size: 12),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              for (final s in _suggest)
+                                                ActionChip(
+                                                  avatar: Icon(
+                                                    Symbols.add_rounded,
+                                                    size: 16,
+                                                    color: DJ.teal,
+                                                  ),
+                                                  label: Text(
+                                                    s.name,
+                                                    style: dj(
+                                                      13,
+                                                      weight: 700,
+                                                      color: DJ.teal,
+                                                    ),
+                                                  ),
+                                                  backgroundColor: DJ.tealSoft,
+                                                  side: BorderSide.none,
+                                                  onPressed: () =>
+                                                      _useSuggestion(s),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                            ),
                           ],
                         ),
+                        if (_pick.newSkills.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          // (typed skills)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final n in _pick.newSkills)
+                                _RemovableChip(
+                                  n,
+                                  waiting: true,
+                                  onRemove: () =>
+                                      setState(() => _pick.newSkills.remove(n)),
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (!widget.isNew) ...[
+                          const SizedBox(height: 28),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: _confirmRemove,
+                              icon: Icon(
+                                Symbols.delete_rounded,
+                                size: 18,
+                                color: DJ.mute,
+                              ),
+                              label: Text(
+                                'Remove ${_t.name} from my services',
+                                style: dj(13.5, weight: 650, color: DJ.mute),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                      SectionLabel(
-                        'Other skill',
-                        trailing: Text(
-                          '${_pick.newSkills.length} of ${TradePick.maxNewSkills}',
-                          style: dj(12.5, color: DJ.mute, weight: 650),
-                        ),
-                      ),
-                      Text(
-                        'Not in the list? Type it in your own words. It waits for approval by your partner manager.',
-                        style: dj(12.5, color: DJ.mute, height: 1.4),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                  ),
+                  if (!(_otherFocus.hasFocus &&
+                      MediaQuery.viewInsetsOf(context).bottom > 0))
+                    FooterBar(
+                      child: Row(
                         children: [
                           Expanded(
-                            child: DjInput(
-                              controller: _other,
-                              focusNode: _otherFocus,
-                              hint: full
-                                  ? 'You added 3 of your own'
-                                  : 'e.g. Borehole pump repair',
-                              textCapitalization: TextCapitalization.sentences,
-                              textInputAction: TextInputAction.done,
-                              inputFormatters: [
-                                LengthLimitingTextInputFormatter(60),
-                              ],
-                              error: _otherError,
-                              onChanged: full ? null : _onOther,
-                              onSubmitted: (_) => _addOther(),
+                            child: DjButton(
+                              count == 0
+                                  ? 'Pick at least one skill'
+                                  : count == 1
+                                  ? 'Done · 1 skill'
+                                  : 'Done · $count skills',
+                              icon: count == 0 ? null : Symbols.check_rounded,
+                              onPressed: count == 0
+                                  ? null
+                                  : () => Navigator.pop(
+                                      context,
+                                      _EditResult(_pick),
+                                    ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconBtn(
-                            Symbols.add_rounded,
-                            bg: DJ.navy,
-                            color: DJ.paper,
-                            size: 50,
-                            onTap: full ? null : _addOther,
                           ),
                         ],
                       ),
-                      AnimatedSize(
-                        duration: Duration(milliseconds: calm(context) ? 0 : 220),
-                        alignment: Alignment.topCenter,
-                        child: _suggest.isEmpty && !_suggesting
-                            ? const SizedBox(width: double.infinity)
-                            : Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Did you mean?',
-                                          style: dj(13, weight: 750),
-                                        ),
-                                        if (_suggesting) ...[
-                                          const SizedBox(width: 8),
-                                          Spinner(size: 12),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        for (final s in _suggest)
-                                          ActionChip(
-                                            avatar: Icon(
-                                              Symbols.add_rounded,
-                                              size: 16,
-                                              color: DJ.teal,
-                                            ),
-                                            label: Text(
-                                              s.name,
-                                              style: dj(13, weight: 700, color: DJ.teal),
-                                            ),
-                                            backgroundColor: DJ.tealSoft,
-                                            side: BorderSide.none,
-                                            onPressed: () => _useSuggestion(s),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                      ),
-                      if (_pick.newSkills.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        // (typed skills)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final n in _pick.newSkills)
-                              _RemovableChip(
-                                n,
-                                waiting: true,
-                                onRemove: () =>
-                                    setState(() => _pick.newSkills.remove(n)),
-                              ),
-                          ],
-                        ),
-                      ],
-                      if (!widget.isNew) ...[
-                        const SizedBox(height: 28),
-                        Center(
-                          child: TextButton.icon(
-                            onPressed: _confirmRemove,
-                            icon: Icon(Symbols.delete_rounded, size: 18, color: DJ.mute),
-                            label: Text(
-                              'Remove ${_t.name} from my services',
-                              style: dj(13.5, weight: 650, color: DJ.mute),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                FooterBar(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: DjButton(
-                          count == 0
-                              ? 'Pick at least one skill'
-                              : count == 1
-                              ? 'Done · 1 skill'
-                              : 'Done · $count skills',
-                          icon: count == 0 ? null : Symbols.check_rounded,
-                          onPressed: count == 0
-                              ? null
-                              : () => Navigator.pop(context, _EditResult(_pick)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -1446,7 +1684,13 @@ class _SkillList extends StatelessWidget {
 }
 
 class _SkillRow extends StatelessWidget {
-  const _SkillRow({required this.skill, required this.on, required this.onTap, required this.color, required this.ink});
+  const _SkillRow({
+    required this.skill,
+    required this.on,
+    required this.onTap,
+    required this.color,
+    required this.ink,
+  });
   final TradeSkill skill;
   final bool on;
   final VoidCallback onTap;
@@ -1461,7 +1705,9 @@ class _SkillRow extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        color: on ? color.withValues(alpha: DJ.isDark ? .24 : .12) : Colors.transparent,
+        color: on
+            ? color.withValues(alpha: DJ.isDark ? .24 : .12)
+            : Colors.transparent,
         padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
         child: Row(
           children: [
@@ -1469,8 +1715,16 @@ class _SkillRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(skill.name, style: dj(14.5, weight: on ? 800 : 650, color: on ? ink : DJ.navy)),
-                  if (skill.description != null && skill.description!.trim().isNotEmpty) ...[
+                  Text(
+                    skill.name,
+                    style: dj(
+                      14.5,
+                      weight: on ? 800 : 650,
+                      color: on ? ink : DJ.navy,
+                    ),
+                  ),
+                  if (skill.description != null &&
+                      skill.description!.trim().isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       skill.description!,
@@ -1495,7 +1749,14 @@ class _SkillRow extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: on ? color : Colors.transparent,
                 border: Border.all(color: on ? color : DJ.line, width: 2),
-                boxShadow: on ? [BoxShadow(color: color.withValues(alpha: .35), blurRadius: 8)] : null,
+                boxShadow: on
+                    ? [
+                        BoxShadow(
+                          color: color.withValues(alpha: .35),
+                          blurRadius: 8,
+                        ),
+                      ]
+                    : null,
               ),
               child: AnimatedScale(
                 duration: const Duration(milliseconds: 180),
@@ -1512,7 +1773,11 @@ class _SkillRow extends StatelessWidget {
 }
 
 class _RemovableChip extends StatelessWidget {
-  const _RemovableChip(this.label, {required this.onRemove, this.waiting = false});
+  const _RemovableChip(
+    this.label, {
+    required this.onRemove,
+    this.waiting = false,
+  });
   final String label;
   final bool waiting;
   final VoidCallback onRemove;
