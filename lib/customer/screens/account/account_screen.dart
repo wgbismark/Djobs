@@ -167,7 +167,7 @@ class AccountScreen extends StatelessWidget {
                       const SizedBox(height: 8),
                       Center(
                         child: Text(
-                          'D-JOBS Customer · v0.1 demo',
+                          storeBuild ? 'D-JOBS Customer' : 'D-JOBS Customer · v0.1 demo',
                           style: dj(12, color: DJ.faint),
                         ),
                       ),

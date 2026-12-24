@@ -214,7 +214,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 14),
               Center(
                 child: Text(
-                  'D-JOBS Artisan · v0.1 demo',
+                  storeBuild ? 'D-JOBS Artisan' : 'D-JOBS Artisan · v0.1 demo',
                   style: dj(12, color: DJ.faint),
                 ),
               ),
