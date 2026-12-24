@@ -242,7 +242,7 @@ class _WorkOpportunitiesScreenState extends State<WorkOpportunitiesScreen> {
     padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
     children: [
       DjCard(
-        color: DJ.navy,
+        color: DJ.brandNavy,
         child: Row(
           children: [
             Icon(Symbols.qr_code_scanner_rounded, color: DJ.gold, size: 28),
@@ -299,7 +299,7 @@ class _WorkOpportunitiesScreenState extends State<WorkOpportunitiesScreen> {
     padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
     children: [
       DjCard(
-        color: DJ.navy,
+        color: DJ.brandNavy,
         child: Row(
           children: [
             Icon(Symbols.work_rounded, color: DJ.gold, size: 28),

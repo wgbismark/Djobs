@@ -17,8 +17,7 @@ import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/customer/screens/onboarding/add_address_screen.dart';
-import 'package:djobs/customer/screens/hires/hires_screen.dart';
-import 'package:djobs/customer/screens/business/business_hub_screen.dart';
+import 'package:djobs/core/cases/report_problem_screen.dart';
 import 'package:djobs/core/payments/payment_settings_screen.dart';
 import 'package:djobs/core/auth/profile_photo.dart';
 
@@ -39,16 +38,6 @@ class AccountScreen extends StatelessWidget {
         () =>
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => AddAddressScreen())),
-      ),
-      (
-        Symbols.work_outline_rounded,
-        'Hire a worker',
-        () => djPush(context, const HiresScreen()),
-      ),
-      (
-        Symbols.business_center_rounded,
-        'Business shifts',
-        () => djPush(context, const BusinessHubScreen()),
       ),
     ];
     final money = <_Item>[
@@ -71,8 +60,8 @@ class AccountScreen extends StatelessWidget {
       ),
       (
         Symbols.flag_rounded,
-        'Problems I reported',
-        () => djPush(context, const CaseListScreen(side: CaseSide.customer)),
+        'Report a problem',
+        () => djPush(context, const ReportsScreen(artisan: false)),
       ),
       (
         Symbols.policy_rounded,

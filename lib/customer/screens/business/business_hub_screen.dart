@@ -120,7 +120,7 @@ class _BusinessHubScreenState extends State<BusinessHubScreen> {
       children: [
         Reveal(
           child: DjCard(
-            color: DJ.navy,
+            color: DJ.brandNavy,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

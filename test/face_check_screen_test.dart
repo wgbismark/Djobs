@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:amplify_face_liveness/amplify_face_liveness.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/account.dart';
+import 'package:djobs/core/auth/face_capture_screen.dart';
 import 'package:djobs/core/auth/face_check_screen.dart';
 
 class _Api extends Fake implements DjobsApi {
@@ -34,6 +34,7 @@ class _Api extends Fake implements DjobsApi {
   String? submittedKey;
   final submittedKeys = <String>[];
   ApiFile? submittedSelfie;
+  List<ApiFile> submittedFrames = const [];
 
   @override
   Future<Json> getFaceCheck() {
@@ -59,10 +60,12 @@ class _Api extends Fake implements DjobsApi {
     required String purpose,
     required String key,
     ApiFile? selfie,
+    List<ApiFile> frames = const [],
     String? ghanaCardNo,
     String? fullName,
   }) async {
     submissions++;
+    submittedFrames = frames;
     submittedKeys.add(key);
     submittedPurpose = purpose;
     submittedFullName = fullName;
@@ -86,39 +89,29 @@ class _Account extends Fake implements AccountStore {
   Json? get user => {'name': accountName.isEmpty ? null : accountName};
 }
 
-class _Picker extends Fake implements ImagePicker {
-  _Picker({this.photo});
+class _Capture {
+  _Capture([this.result]);
 
-  final XFile? photo;
-  final sources = <ImageSource>[];
-  CameraDevice? device;
+  final FaceCapture? result;
+  int calls = 0;
 
-  @override
-  Future<XFile?> pickImage({
-    required ImageSource source,
-    double? maxWidth,
-    double? maxHeight,
-    int? imageQuality,
-    CameraDevice preferredCameraDevice = CameraDevice.rear,
-    bool requestFullMetadata = true,
-  }) async {
-    sources.add(source);
-    device = preferredCameraDevice;
-    return photo;
+  Future<FaceCapture?> call(BuildContext context) async {
+    calls++;
+    return result;
   }
 }
 
 Future<_Api> _open(
   WidgetTester tester,
   Future<Json> response, {
-  _Picker? picker,
+  _Capture? capture,
   Json session = const {'provider': 'camera'},
   Json submission = const {'state': 'passed'},
   String accountName = 'Test User',
   String purpose = 'booking',
   FaceLivenessLauncher? livenessLauncher,
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = const Size(390, 1600);
   tester.view.devicePixelRatio = 1;
   Provider.debugCheckInvalidValueType = null;
   final api = _Api(response, session: session, submission: submission);
@@ -131,7 +124,7 @@ Future<_Api> _open(
       child: MaterialApp(
         home: FaceCheckScreen(
           purpose: purpose,
-          picker: picker,
+          capture: capture?.call,
           livenessLauncher: livenessLauncher,
         ),
       ),
@@ -143,7 +136,7 @@ Future<_Api> _open(
 Future<_Api> _show(
   WidgetTester tester,
   Json status, {
-  _Picker? picker,
+  _Capture? capture,
   Json session = const {'provider': 'camera'},
   Json submission = const {'state': 'passed'},
   String accountName = 'Test User',
@@ -153,14 +146,14 @@ Future<_Api> _show(
   final api = await _open(
     tester,
     Future.value(status),
-    picker: picker,
+    capture: capture,
     session: session,
     submission: submission,
     accountName: accountName,
     purpose: purpose,
     livenessLauncher: livenessLauncher,
   );
-  await tester.pumpAndSettle(const Duration(seconds: 1));
+  await _settle(tester);
   return api;
 }
 
@@ -168,10 +161,10 @@ Future<void> _consentAndStart(WidgetTester tester, String label) async {
   expect(find.byType(Checkbox), findsOneWidget);
   await tester.ensureVisible(find.byType(Checkbox));
   await tester.tap(find.byType(Checkbox));
-  await tester.pumpAndSettle();
+  await _settle(tester);
   await tester.ensureVisible(find.text(label));
   await tester.tap(find.text(label));
-  await tester.pumpAndSettle();
+  await _settle(tester);
 }
 
 void main() {
@@ -185,29 +178,30 @@ void main() {
   testWidgets('consent gates camera session and front-camera capture', (
     tester,
   ) async {
-    final picker = _Picker();
-    final api = await _show(tester, {'state': 'none'}, picker: picker);
+    final capture = _Capture();
+    final api = await _show(tester, {'state': 'none'}, capture: capture);
 
     await tester.tap(find.text('Start face check'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(api.sessionCalls, 0);
-    expect(picker.sources, isEmpty);
+    expect(capture.calls, 0);
 
     await _consentAndStart(tester, 'Start face check');
     expect(api.sessionCalls, 1);
     expect(api.sessionPurpose, 'booking');
-    expect(picker.sources, [ImageSource.camera]);
-    expect(picker.device, CameraDevice.front);
+    expect(capture.calls, 1);
     expect(api.submissions, 0);
   });
 
   testWidgets('camera provider submits its capture after creating a session', (
     tester,
   ) async {
-    final picker = _Picker(
-      photo: XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'face.jpg'),
+    final capture = _Capture(
+      FaceCapture(Uint8List.fromList([1, 2, 3]), [
+        for (var i = 0; i < 4; i++) Uint8List.fromList([i]),
+      ]),
     );
-    final api = await _show(tester, {'state': 'none'}, picker: picker);
+    final api = await _show(tester, {'state': 'none'}, capture: capture);
 
     await _consentAndStart(tester, 'Start face check');
 
@@ -215,6 +209,8 @@ void main() {
     expect(api.submissions, 1);
     expect(api.submittedSelfie?.field, 'selfie');
     expect(api.submittedSelfie?.name, 'face-check.jpg');
+    expect(api.submittedFrames.length, 4);
+    expect(api.submittedFrames.every((f) => f.field == 'liveness[]'), isTrue);
     expect(api.submittedKey, isNotEmpty);
     expect(find.text('Face check passed'), findsOneWidget);
   });
@@ -296,7 +292,7 @@ void main() {
     expect(api.submissions, 0);
 
     await tester.tap(find.text('Start face check'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(api.sessionCalls, 2);
     expect(api.submissions, 1);
   });
@@ -332,7 +328,7 @@ void main() {
       final submittedKey = api.submittedKeys.single;
       api.submissionError = null;
       await tester.tap(find.text('Send result again'));
-      await tester.pumpAndSettle();
+      await _settle(tester);
 
       expect(api.submissions, 2);
       expect(api.submittedKeys, [submittedKey, submittedKey]);
@@ -364,7 +360,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'GHA-12');
     await _consentAndStart(tester, 'Start face check');
 
-    expect(find.textContaining('valid Ghana Card'), findsOneWidget);
+    expect(find.textContaining('valid Ghana Card'), findsWidgets);
     expect(api.sessionCalls, 0);
   });
 
@@ -375,7 +371,7 @@ void main() {
       tester,
       {'state': 'none'},
       accountName: '',
-      picker: _Picker(),
+      capture: _Capture(),
     );
     await tester.ensureVisible(find.byType(TextField));
     await tester.enterText(find.byType(TextField), 'Ama Mensah');
@@ -448,7 +444,7 @@ void main() {
     );
 
     await tester.tap(find.text('Open face status'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
 
     expect(find.text('Waiting for approval'), findsOneWidget);
     expect(find.text('Your request is waiting for review.'), findsOneWidget);
@@ -471,7 +467,7 @@ void main() {
     expect(api.statusCalls, 1);
 
     await tester.tap(find.text('Refresh status'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
 
     expect(api.statusCalls, 2);
   });
@@ -483,7 +479,7 @@ void main() {
       'state': 'failed',
       'tries_left': 2,
       'latest': {'message': 'Please try again.'},
-    }, picker: _Picker());
+    }, capture: _Capture());
 
     expect(find.text('Please try again.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
@@ -492,7 +488,7 @@ void main() {
   });
 
   for (final state in ['review', 'checking', 'rejected', 'asked']) {
-    testWidgets('$state shows latest result without restarting', (
+    testWidgets('$state shows the latest message', (
       tester,
     ) async {
       await _show(tester, {
@@ -501,7 +497,17 @@ void main() {
       });
 
       expect(find.text('Server says $state'), findsOneWidget);
-      expect(find.text('Start face check'), findsNothing);
+      expect(
+        find.text('Start face check'),
+        state == 'asked' ? findsOneWidget : findsNothing,
+      );
     });
+  }
+}
+
+/// The intro oval pulses forever, so wait a fixed time instead of "until still".
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
   }
 }

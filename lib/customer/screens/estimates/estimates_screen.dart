@@ -11,7 +11,6 @@ import 'package:djobs/customer/state/job_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/ui.dart';
-import 'package:djobs/core/auth/face_check_screen.dart';
 import 'package:djobs/customer/screens/bookings/booking_actions.dart';
 import 'package:djobs/customer/screens/request/request_screen.dart';
 import 'package:djobs/customer/screens/tracking/tracking_screen.dart';
@@ -651,22 +650,10 @@ class _LiveBanner extends StatelessWidget {
         ],
       );
     } else if (job.serverError != null) {
-      final faceRequired = job.serverError!.startsWith('FACE_CHECK_REQUIRED');
-      final faceWaiting = job.serverError!.startsWith('FACE_CHECK_IN_REVIEW');
-      final faceRefused = job.serverError!.startsWith('FACE_CHECK_REFUSED');
-      final faceAction = faceRequired || faceWaiting || faceRefused;
       child = Row(
         key: const ValueKey('err'),
         children: [
-          Icon(
-            faceWaiting
-                ? Symbols.hourglass_top_rounded
-                : faceRefused
-                ? Symbols.error_rounded
-                : Symbols.face_rounded,
-            color: faceRefused ? DJ.red : DJ.goldDeep,
-            size: 20,
-          ),
+          Icon(Symbols.error_rounded, color: DJ.goldDeep, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -676,23 +663,12 @@ class _LiveBanner extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           DjButton(
-            faceRequired ? 'Face check' : 'Try again',
+            'Try again',
             expand: false,
             height: 40,
-            onPressed: faceWaiting || faceRefused
-                ? null
-                : () async {
-                    if (faceRequired) {
-                      final passed = await openFaceCheck(
-                        context,
-                        FaceCheckPurpose.booking,
-                      );
-                      if (!passed || !context.mounted) return;
-                    }
-                    await context.read<JobStore>().retrySend(
-                      context.read<AuthStore>().address,
-                    );
-                  },
+            onPressed: () => context.read<JobStore>().retrySend(
+              context.read<AuthStore>().address,
+            ),
           ),
         ],
       );

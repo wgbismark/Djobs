@@ -63,6 +63,7 @@ class DjobsApi {
     required String purpose,
     required String key,
     ApiFile? selfie,
+    List<ApiFile> frames = const [],
     String? ghanaCardNo,
     String? fullName,
   }) {
@@ -78,7 +79,7 @@ class DjobsApi {
       '/me/face-check',
       body: selfie == null ? fields : null,
       form: selfie == null ? null : fields,
-      files: selfie == null ? const [] : [selfie],
+      files: selfie == null ? const [] : [selfie, ...frames.take(8)],
       key: key,
     );
   }
@@ -88,8 +89,11 @@ class DjobsApi {
   Future<Json> getPublicPricing() => c.get('/public/pricing', auth: false);
 
   // ───── terms ─────
-  Future<Json> getTerms(String role) =>
-      c.get('/terms/${Uri.encodeComponent(role)}');
+  /// The terms to agree to; [language] asks for them in that language when the server has it.
+  Future<Json> getTerms(String role, {String? language}) => c.get(
+    '/terms/${Uri.encodeComponent(role)}',
+    query: {'language': ?language},
+  );
   Future<Json> acceptTerms(String role, Json body) =>
       c.post('/terms/${Uri.encodeComponent(role)}/accept', body: body);
   Future<Json> sendAssistedTermsCode(Json helper) =>
@@ -130,6 +134,12 @@ class DjobsApi {
       c.post('/artisans/partner-code', body: {'partner_code': partnerCode});
   Future<Json> getRegistrationOptions() =>
       c.get('/artisans/registration-options');
+
+  /// "Did you mean": up to 3 approved skills like [name] (2+ letters), best first.
+  Future<Json> skillMatches(String name, {String? category}) => c.get(
+    '/artisans/skill-matches',
+    query: {'name': name, 'category': ?category},
+  );
   Future<Json> uploadKycDocument(String kind, ApiFile file, {String? key}) =>
       c.post('/kyc/documents', form: {'kind': kind}, files: [file], key: key);
   Future<Json> registerArtisan(Json body, {String? key}) async => c.post(
@@ -597,8 +607,15 @@ class DjobsApi {
       );
 
   // ───── problems and live updates ─────
-  Future<Json> listMyCases({String? job}) =>
-      c.get('/cases', query: {'job': job});
+  Future<Json> listMyCases({String? job, bool general = false}) =>
+      c.get('/cases', query: {'job': job, if (general) 'general': '1'});
+
+  /// A complaint not about a job: type is account, app, payment, safety, quality or other.
+  Future<Json> openGeneralCase(String type, String description, {String? as}) =>
+      c.post(
+        '/cases',
+        body: {'type': type, 'description': description, 'as': ?as},
+      );
   Future<Json> openCase(String job, String type, String description) => c.post(
     '/jobs/$job/cases',
     body: {'type': type, 'description': description},

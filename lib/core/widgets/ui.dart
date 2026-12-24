@@ -966,7 +966,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
         gradient: LinearGradient(
           begin: Alignment(-1 + _c.value * 4 - 2, 0),
           end: Alignment(1 + _c.value * 4 - 2, 0),
-          colors: [DJ.sand, Color(0xFFF1ECE0), DJ.sand],
+          colors: [DJ.sand, DJ.isDark ? DJ.line : Color(0xFFF1ECE0), DJ.sand],
         ),
       ),
     ),

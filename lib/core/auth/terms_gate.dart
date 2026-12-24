@@ -24,6 +24,10 @@ class TermsGate extends StatefulWidget {
 class _TermsGateState extends State<TermsGate> {
   late Future<Json> _terms;
   String _language = 'English';
+
+  /// The terms in the chosen language, when the server sent them.
+  Json? _inLanguage;
+  bool _switching = false;
   bool _adult = false, _termsAccepted = false, _privacyAccepted = false, _biometric = false, _marketing = false, _saving = false;
   String? _error;
 
@@ -63,6 +67,25 @@ class _TermsGateState extends State<TermsGate> {
     }
   }
 
+  /// Asks for the terms in [language]; keeps the ones on screen if the server has no copy.
+  Future<void> _changeLanguage(String language) async {
+    if (language == _language || _switching) return;
+    setState(() {
+      _language = language;
+      _switching = true;
+    });
+    try {
+      final r = await context.read<DjobsApi>().getTerms(widget.role, language: language);
+      if (!mounted || _language != language) return;
+      final d = r['data'] is Json ? r['data'] as Json : r;
+      setState(() => _inLanguage = d['points'] is List ? d : null);
+    } on ApiException {
+      if (mounted) setState(() => _inLanguage = null);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
   Future<void> _acceptAssisted(Json data) async {
     final accepted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => AssistedTermsScreen(role: widget.role, data: data)),
@@ -93,6 +116,8 @@ class _TermsGateState extends State<TermsGate> {
       return _TermsPage(
         role: widget.role,
         data: data,
+        shown: _inLanguage,
+        switching: _switching,
         language: _language,
         adult: _adult,
         termsAccepted: _termsAccepted,
@@ -101,7 +126,7 @@ class _TermsGateState extends State<TermsGate> {
         marketing: _marketing,
         saving: _saving,
         error: _error,
-        onLanguage: (v) => setState(() => _language = v),
+        onLanguage: (v) => _changeLanguage(v),
         onAdult: (v) => setState(() => _adult = v),
         onTerms: (v) => setState(() => _termsAccepted = v),
         onPrivacy: (v) => setState(() => _privacyAccepted = v),
@@ -147,6 +172,8 @@ class _TermsPage extends StatelessWidget {
   const _TermsPage({
     required this.role,
     required this.data,
+    this.shown,
+    this.switching = false,
     required this.language,
     required this.adult,
     required this.termsAccepted,
@@ -166,6 +193,10 @@ class _TermsPage extends StatelessWidget {
   });
   final String role, language;
   final Json data;
+
+  /// The same terms in the chosen language (null: show [data]).
+  final Json? shown;
+  final bool switching;
   final bool adult, termsAccepted, privacyAccepted, biometric, marketing, saving;
   final String? error;
   final ValueChanged<String> onLanguage;
@@ -185,7 +216,10 @@ class _TermsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final points = data['points'] is List ? (data['points'] as List).whereType<Json>().toList() : const <Json>[];
+    final view = shown ?? data;
+    final points = view['points'] is List ? (view['points'] as List).whereType<Json>().toList() : const <Json>[];
+    final english = TermsLanguages.label(language) == 'English';
+    final notTranslated = !english && !switching && (shown == null || (shown!['language'] is String && TermsLanguages.label(shown!['language'] as String) != TermsLanguages.label(language)));
     final languages = data['languages'] is List ? (data['languages'] as List).whereType<String>().toList() : const ['English'];
     final docs = data['documents'] is List ? (data['documents'] as List).whereType<String>().toList() : const <String>[];
     final done = _required.where((v) => v).length;
@@ -233,7 +267,22 @@ class _TermsPage extends StatelessWidget {
                   ],
                   if (languages.length > 1) ...[
                     SectionLabel('Language'),
-                    TermsLanguages(languages: languages, value: languages.contains(language) ? language : languages.first, onChanged: onLanguage),
+                    TermsLanguages(languages: languages, value: languages.contains(language) ? language : languages.first, loading: switching, onChanged: onLanguage),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      child: !notTranslated
+                          ? const SizedBox(width: double.infinity)
+                          : Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(12)),
+                              child: Text(
+                                'The key points are shown in English for now. Your choice of ${TermsLanguages.label(language)} is saved with your agreement. If you need help, ask someone you trust to read them to you.',
+                                style: dj(12.5, color: DJ.goldInk, height: 1.4, weight: 650),
+                              ),
+                            ),
+                    ),
                   ],
                   SectionLabel(
                     'Your agreement',

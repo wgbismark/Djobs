@@ -221,11 +221,19 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
   String draftCategory = 'plumbing';
   String? draftDesc;
 
+  /// What the customer needs in the service (skill codes, 1 to 5), picked on the booking screen.
+  List<String> draftSkills = [];
+
+  /// Skills the customer picked for each job (by job id), sent with POST /jobs.
+  final Map<String, List<String>> _chosenSkills = {};
+
   String? pickedArtisan;
 
-  void startDraft(String category, {String? desc}) {
+  void startDraft(String category, {String? desc, List<String>? skills}) {
+    if (category != draftCategory) draftSkills = [];
     draftCategory = category;
     draftDesc = desc;
+    if (skills != null) draftSkills = [...skills];
     notifyListeners();
   }
 
@@ -313,8 +321,8 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     try {
       // The server sends a request only to artisans with a matching skill: work them out
       // from the description (POST /match/suggest) and send them with it.
-      var skills = <String>[];
-      try {
+      var skills = [...?_chosenSkills[j.id]];
+      if (skills.isEmpty) try {
         final m = await a.suggestMatch(
           desc.length > 1000 ? desc.substring(0, 1000) : desc,
           category: j.category,
@@ -355,8 +363,15 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       );
       _watch(j);
     } on ApiException catch (e) {
+      final skillsError = e.fields['skills']?.firstOrNull ??
+          e.fields.entries
+              .where((f) => f.key.startsWith('skills'))
+              .expand((f) => f.value)
+              .firstOrNull;
       j.serverError = e.offline
           ? 'Not sent: no connection. Check your data, then try again.'
+          : skillsError != null
+          ? 'Not sent: $skillsError Tap Edit to change what you need.'
           : e.code == 'FACE_CHECK_REQUIRED'
           ? 'FACE_CHECK_REQUIRED: ${e.message}'
           : e.code == 'FACE_CHECK_IN_REVIEW'
@@ -422,6 +437,7 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     required String urgency,
     required List<DraftMedia> media,
     Address? address,
+    List<String>? skills,
   }) async {
     final j = job;
     if (j == null || j.status != JobStatus.open)
@@ -443,6 +459,7 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
           .fold(0, (a, m) => a + m.seconds),
       address: address,
       media: media,
+      skills: skills ?? _chosenSkills[j.id],
     );
     return null;
   }
@@ -759,10 +776,12 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     required int video,
     Address? address,
     List<DraftMedia> media = const [],
+    List<String>? skills,
   }) {
     _clearTimers();
     _media = [...media];
     final m = matchJob(desc);
+    final chosen = [...?skills].take(5).toList();
     final j = Job(
       id: 'DJB-${24800 + _rand.nextInt(900)}',
       category: draftCategory,
@@ -771,10 +790,12 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
       photos: photos,
       voiceSec: voice,
       videoSec: video,
-      skills: m.skills.map((s) => s.id).toList(),
+      skills: chosen.isNotEmpty ? chosen : m.skills.map((s) => s.id).toList(),
       matched: m.pros.map((p) => p.artisan.id).toList(),
       postedAt: DateTime.now(),
     );
+    if (chosen.isNotEmpty) _chosenSkills[j.id] = chosen;
+    draftSkills = [];
     job = j;
     notifyListeners();
     _send(j, address: address);

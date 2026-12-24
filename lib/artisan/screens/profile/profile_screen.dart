@@ -14,12 +14,13 @@ import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/artisan/state/session_store.dart';
 import 'package:djobs/core/state/theme_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
-import 'package:djobs/core/cases/cases.dart';
+import 'package:djobs/core/cases/report_problem_screen.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/artisan/screens/profile/my_skills_screen.dart';
 import 'package:djobs/core/auth/profile_photo.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
+import 'package:djobs/artisan/models/registration_options.dart' show tradeIcon;
 
 /// My card, registry details, appearance and sign out.
 class ProfileScreen extends StatelessWidget {
@@ -78,7 +79,12 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     MoneyRow('Registry ID', me.regId),
-                    MoneyRow('Trade', me.trade),
+                    MoneyRow(
+                      me.trades.length > 1 ? 'Services' : 'Service',
+                      me.trades.isEmpty
+                          ? me.trade
+                          : me.trades.map((t) => t.name).join(', '),
+                    ),
                     MoneyRow('Ghana Card', card),
                     MoneyRow('Service areas', me.areas.take(3).join(', ')),
                     MoneyRow('Experience', '${me.years} years'),
@@ -101,36 +107,25 @@ class ProfileScreen extends StatelessWidget {
                 _Reviews(me: me),
               ],
               const SizedBox(height: 12),
-              DjCard(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const MySkillsScreen()),
-                ),
-                child: Row(
-                  children: [
-                    IconTile(Symbols.construction_rounded, size: 40),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text('My skills', style: dj(15, weight: 700)),
-                    ),
-                    Text(
-                      '${me.skills.length + me.pendingSkills.length}',
-                      style: dj(14, weight: 700, color: DJ.mute),
-                    ),
-                    Icon(Symbols.chevron_right_rounded, color: DJ.faint),
-                  ],
+              SectionLabel(
+                'My services & skills',
+                trailing: Tap(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const MySkillsScreen()),
+                  ),
+                  child: Text('Edit', style: dj(13.5, weight: 750, color: DJ.teal)),
                 ),
               ),
+              _MyTrades(me: me),
               const SizedBox(height: 20),
               const _Appearance(),
               const SizedBox(height: 20),
               DjButton(
-                'Problems I reported',
+                'Report a problem',
                 variant: BtnVariant.secondary,
                 icon: Symbols.flag_rounded,
-                onPressed: () => djPush(
-                  context,
-                  const CaseListScreen(side: CaseSide.artisan),
-                ),
+                onPressed: () =>
+                    djPush(context, const ReportsScreen(artisan: true)),
               ),
               const SizedBox(height: 10),
               if (context.watch<AccountStore>().user != null) ...[
@@ -1106,6 +1101,115 @@ class _Reviews extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The artisan's trades with their skills; skills waiting for approval are marked.
+class _MyTrades extends StatelessWidget {
+  const _MyTrades({required this.me});
+  final ArtisanProfile me;
+
+  @override
+  Widget build(BuildContext context) {
+    final trades = me.trades;
+    if (trades.isEmpty) {
+      return DjCard(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MySkillsScreen()),
+        ),
+        child: Row(
+          children: [
+            IconTile(Symbols.construction_rounded, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '${me.skills.length + me.pendingSkills.length} skills · tap to manage',
+                style: dj(14.5, weight: 700),
+              ),
+            ),
+            Icon(Symbols.chevron_right_rounded, color: DJ.faint),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (final (i, t) in trades.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Reveal(
+              index: i,
+              child: DjCard(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MySkillsScreen()),
+                ),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        IconTile(tradeIcon(t.code), size: 40, fill: true),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(t.name, style: dj(15, weight: 800)),
+                              Text(
+                                [
+                                  if (i == 0) 'Main service',
+                                  '${t.skills.length} skill${t.skills.length == 1 ? '' : 's'}',
+                                  if (t.pendingCount > 0) '${t.pendingCount} waiting',
+                                ].join(' · '),
+                                style: dj(12.5, color: DJ.mute, weight: 650),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Symbols.chevron_right_rounded, color: DJ.faint),
+                      ],
+                    ),
+                    if (t.skills.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final sk in t.skills)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: sk.pending ? DJ.goldSoft : DJ.tealSoft,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (sk.pending) ...[
+                                    Icon(Symbols.hourglass_top_rounded, size: 13, color: DJ.goldInk),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      sk.pending ? '${sk.name} · Waiting for approval' : sk.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: dj(12.5, weight: 700, color: sk.pending ? DJ.goldInk : DJ.teal),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

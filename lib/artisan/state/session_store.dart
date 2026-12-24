@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:djobs/artisan/models/registration_options.dart' show tradeName;
+import 'package:djobs/artisan/models/trade_pick.dart';
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/data/dummy_data.dart' show livePhotos;
 
@@ -11,6 +13,27 @@ class AuthException implements Exception {
 }
 
 enum Verification { none, profileDone, submitted, verified }
+
+/// A skill on the artisan's profile; [pending] = waiting for approval.
+class ArtisanSkillItem {
+  const ArtisanSkillItem(this.code, this.name, this.status);
+  final String code, name, status;
+  bool get pending => status == 'pending';
+}
+
+/// A trade on the artisan's profile, in their order (the first is the main one).
+class ArtisanTrade {
+  const ArtisanTrade(this.code, this.name, this.skills);
+  final String code, name;
+  final List<ArtisanSkillItem> skills;
+  int get pendingCount => skills.where((s) => s.pending).length;
+
+  TradePick toPick() => TradePick(
+    code,
+    skills: [for (final s in skills) if (s.code.isNotEmpty) s.code],
+    newSkills: [for (final s in skills) if (s.code.isEmpty) s.name],
+  );
+}
 
 /// The signed-in artisan.
 class ArtisanProfile {
@@ -37,6 +60,15 @@ class ArtisanProfile {
 
   /// Every service the artisan offers (the first is the main one shown as [trade]).
   List<String> tradeCodes = [];
+
+  /// Trades with their skills, as GET /artisans/me gives them.
+  List<ArtisanTrade> trades = [];
+
+  /// What was picked on "What work do you do?" (sent with the registration).
+  List<TradePick> tradePicks = [];
+
+  /// The server takes `trades` on register / PATCH (else the older flat fields).
+  bool tradesShape = false;
 
   /// The 10 latest customer reviews and the star breakdown ("1"–"5"), from GET /artisans/me.
   List<Map<String, dynamic>> reviews = [];
@@ -186,9 +218,13 @@ class SessionStore extends ChangeNotifier {
     required List<String> pending,
     required List<String> areas,
     required int years,
+    List<TradePick> picks = const [],
+    bool tradesShape = false,
   }) {
     final m = me!;
     if (name != null && name.trim().isNotEmpty) m.name = name.trim();
+    m.tradePicks = [for (final p in picks) p.copy()];
+    m.tradesShape = tradesShape;
     m.trade = trade;
     m.tradeCode = tradeCode;
     m.tradeCodes = tradeCodes.isEmpty ? [tradeCode] : [...tradeCodes];
@@ -231,27 +267,34 @@ class SessionStore extends ChangeNotifier {
         : const <String, dynamic>{};
     final status = profile['status'] as String?;
     final kycStatus = kyc['status'] as String?;
-    final tradeCode = categoryCodes.firstOrNull ?? m.tradeCode;
+    final parsedTrades = _parseTrades(profile, categoryCodes, skills);
+    final tradeCode =
+        parsedTrades.firstOrNull?.code ?? categoryCodes.firstOrNull ?? m.tradeCode;
+    if (profile['trades'] is List) m.tradesShape = true;
+    m.trades = parsedTrades;
+    m.tradeCodes = [for (final t in parsedTrades) t.code];
 
     m
       ..id = (profile['id'] as String?) ?? m.id
       ..name = (profile['full_name'] as String?) ?? m.name
       ..tradeCode = tradeCode
-      ..trade = _tradeName(tradeCode)
+      ..trade = parsedTrades.firstOrNull?.name ?? _tradeName(tradeCode)
       ..districtCode = (district['code'] as String?) ?? m.districtCode
       ..areas =
           (profile['work_areas'] as List?)?.whereType<String>().toList() ??
           m.areas
       ..years = (profile['years_experience'] as num?)?.toInt() ?? m.years
       ..regId = (profile['registry_id'] as String?) ?? m.regId
-      ..skills = skills
-          .where((s) => s['status'] == 'approved')
-          .map((s) => s['code'] as String)
-          .toList()
-      ..pendingSkills = skills
-          .where((s) => s['status'] == 'pending')
-          .map((s) => s['name'] as String)
-          .toList()
+      ..skills = [
+        for (final t in parsedTrades)
+          for (final s in t.skills)
+            if (!s.pending && s.code.isNotEmpty) s.code,
+      ]
+      ..pendingSkills = [
+        for (final t in parsedTrades)
+          for (final s in t.skills)
+            if (s.pending) s.name,
+      ]
       ..kycStatus = kycStatus
       ..kycInfoRequest = kyc['info_request'] as String?
       ..kycDecisionReason = kyc['decision_reason'] as String?
@@ -362,6 +405,52 @@ class SessionStore extends ChangeNotifier {
     }
   }
 
+  /// `trades` (new servers), else the categories plus flat skills (older servers).
+  static List<ArtisanTrade> _parseTrades(
+    Json profile,
+    List<String> categoryCodes,
+    List<Json> skills,
+  ) {
+    String str(Object? v) => v is String ? v : (v == null ? '' : '$v');
+    ArtisanSkillItem skillOf(Json s) => ArtisanSkillItem(
+      str(s['code']),
+      str(s['name']).isEmpty ? str(s['code']) : str(s['name']),
+      str(s['status']).isEmpty ? 'approved' : str(s['status']),
+    );
+    final raw = _jsonRows(profile['trades']);
+    if (profile['trades'] is List) {
+      return [
+        for (final t in raw)
+          if (str(t['code'] ?? t['trade']).isNotEmpty)
+            ArtisanTrade(
+              str(t['code'] ?? t['trade']),
+              str(t['name']).isEmpty
+                  ? tradeName(str(t['code'] ?? t['trade']))
+                  : str(t['name']),
+              [
+                for (final s in _jsonRows(t['skills']))
+                  if (str(s['name']).isNotEmpty || str(s['code']).isNotEmpty)
+                    skillOf(s),
+              ],
+            ),
+      ];
+    }
+    final codes = [...categoryCodes];
+    for (final s in skills) {
+      final c = str(s['category']);
+      if (c.isNotEmpty && !codes.contains(c)) codes.add(c);
+    }
+    final loose = skills.where((s) => str(s['category']).isEmpty).toList();
+    return [
+      for (final (i, c) in codes.indexed)
+        ArtisanTrade(c, tradeName(c), [
+          for (final s in skills)
+            if (str(s['category']) == c) skillOf(s),
+          if (i == 0) ...loose.map(skillOf),
+        ]),
+    ];
+  }
+
   static List<Json> _jsonRows(Object? value) {
     if (value is! List) return const [];
     return value
@@ -380,14 +469,7 @@ class SessionStore extends ChangeNotifier {
     return Verification.profileDone;
   }
 
-  static String _tradeName(String code) => switch (code) {
-    'plumbing' => 'Plumber',
-    'electrical' => 'Electrician',
-    'cleaning' => 'Cleaner',
-    'handyman' => 'Handyman',
-    'tiling' => 'Mason & tiler',
-    _ => code,
-  };
+  static String _tradeName(String code) => tradeName(code);
 
   Future<void> signOut() async {
     final endServerSession = onSignOut?.call();

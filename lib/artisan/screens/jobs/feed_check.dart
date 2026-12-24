@@ -61,7 +61,7 @@ class _FeedCheckState extends State<_FeedCheck> {
       log['artisan'] = {for (final k in ['id', 'reg_id', 'status', 'kyc_status', 'categories', 'district', 'work_areas', 'years_experience']) k: p[k]};
       out
         ..add(_Row('Status', _list(p['status']), bad: p['status'] != 'active'))
-        ..add(_Row('Trades', _list(p['categories']), bad: (p['categories'] as List?)?.isEmpty ?? true))
+        ..add(_Row('Services', _list(p['categories']), bad: (p['categories'] as List?)?.isEmpty ?? true))
         ..add(_Row('District', _list(p['district']), bad: p['district'] == null))
         ..add(_Row('Work areas', _list(p['work_areas'])));
     } on ApiException catch (e) {
@@ -127,7 +127,7 @@ class _FeedCheckState extends State<_FeedCheck> {
       children: [
         Text('Why am I not seeing jobs?', style: djDisplay(22)),
         const SizedBox(height: 6),
-        Text('What the D-JOBS server says about your account right now. A job only reaches you when its trade is one of yours and it is in your area.', style: dj(13.5, color: DJ.mute, height: 1.45)),
+        Text('What the D-JOBS server says about your account right now. A job only reaches you when its service is one of yours and it is in your area.', style: dj(13.5, color: DJ.mute, height: 1.45)),
         const SizedBox(height: 16),
         if (r == null)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))

@@ -71,7 +71,7 @@ class _MyPaymentsScreenState extends State<MyPaymentsScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),
                   children: [
                     DjCard(
-                      color: DJ.navy,
+                      color: DJ.brandNavy,
                       child: Row(
                         children: [
                           Icon(Symbols.lock_rounded, color: DJ.gold, size: 28),

@@ -101,7 +101,7 @@ class DJ {
 
   // Radii
   static const rCard = 24.0;
-  static const rInput = 12.0;
+  static const rInput = 16.0;
   static const rButton = 14.0;
   static const rSheet = 26.0;
 

@@ -1,3 +1,4 @@
+import 'package:djobs/artisan/models/registration_options.dart' show tradeName, tradeIcon;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -14,7 +15,10 @@ const categories = [
   ServiceCategory('tiling', 'Masonry & tiling', Symbols.grid_view_rounded, 'Floor and wall tiling, blockwork, plastering'),
 ];
 
-ServiceCategory categoryById(String id) => categories.firstWhere((c) => c.id == id, orElse: () => categories.first);
+/// A service by code. A code the phone doesn't know (any of the 23 trades) keeps its own name.
+ServiceCategory categoryById(String id) =>
+    categories.where((c) => c.id == id).firstOrNull ??
+    (id.isEmpty ? categories.first : ServiceCategory(id, tradeName(id), tradeIcon(id), ''));
 
 const artisans = [
   Artisan(

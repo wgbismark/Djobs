@@ -40,11 +40,19 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
   _Step _step = _Step.phone;
   bool _busy = false, _back = false;
   String? _error;
+
+  /// The server's words when this number's account is closed (403 on /auth/otp or /auth/verify).
+  String? _closed;
   int _wait = 0, _expires = 0;
   Timer? _tick;
   Json? _user;
 
   String get _digits => GhanaPhone.digits(_phone.text);
+
+  /// 0:23 style, for the resend wait.
+  String _waitLabel() => _wait >= 60
+      ? '${_wait ~/ 60}:${(_wait % 60).toString().padLeft(2, '0')}'
+      : '${_wait}s';
   bool get _phoneOk => GhanaPhone.valid(_phone.text);
 
   @override
@@ -88,6 +96,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
     setState(() {
       _busy = true;
       _error = null;
+      _closed = null;
     });
     try {
       final r = await context.read<AccountStore>().requestCode(_digits);
@@ -97,10 +106,25 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
       HapticFeedback.lightImpact();
       Future.delayed(const Duration(milliseconds: 450), () => mounted ? _codeFocus.requestFocus() : null);
     } on ApiException catch (e) {
-      setState(() => _error = _say(e));
+      if (!mounted) return;
+      // A closed account: no SMS was sent. Stay on the number and say why.
+      setState(() => e.status == 403 ? _closed = e.message : _error = _say(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Back to the number with the closed-account message; nothing to wait for.
+  void _showClosed(String message) {
+    _tick?.cancel();
+    _code.clear();
+    setState(() {
+      _wait = 0;
+      _expires = 0;
+      _error = null;
+      _closed = message;
+    });
+    _go(_Step.phone);
   }
 
   Future<void> _verify(String v) async {
@@ -118,6 +142,11 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
         await _finish();
       }
     } on ApiException catch (e) {
+      if (e.status == 403) {
+        HapticFeedback.heavyImpact();
+        _showClosed(e.message);
+        return;
+      }
       HapticFeedback.heavyImpact();
       _shake.forward(from: 0);
       _code.clear();
@@ -199,7 +228,16 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
                 child: switch (_step) {
                   _Step.phone => FooterBar(
                     hairline: false,
-                    child: DjButton('Send my code', loading: _busy, onPressed: _phoneOk && _wait == 0 ? _send : null),
+                    child: DjButton(
+                      !_phoneOk
+                          ? 'Enter your 10-digit number'
+                          : _wait > 0
+                          ? 'Send code in ${_waitLabel()}'
+                          : 'Send my code',
+                      icon: _phoneOk && _wait > 0 ? Symbols.timer_rounded : null,
+                      loading: _busy,
+                      onPressed: _phoneOk && _wait == 0 ? _send : null,
+                    ),
                   ),
                   _Step.name => FooterBar(
                     hairline: false,
@@ -259,7 +297,10 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
                   style: dj(19, weight: 650, spacing: .02),
                   inputFormatters: [GhanaPhoneFormatter()],
                   decoration: InputDecoration(border: InputBorder.none, hintText: '024 123 4567', hintStyle: dj(19, color: DJ.faint)),
-                  onChanged: (_) => setState(() => _error = null),
+                  onChanged: (_) => setState(() {
+                    _error = null;
+                    _closed = null;
+                  }),
                   onSubmitted: (_) => _send(),
                 ),
               ),
@@ -274,7 +315,79 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
           ),
         ),
       ),
+      // How many digits so far, only while the number is short; the ✓ shows when it's right.
+      AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: DJ.sheetCurve,
+        child: _phoneOk || _digits.isEmpty
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(top: 10, left: 6),
+                child: Text(
+                  '${_digits.length} of 10 digits',
+                  style: dj(13, weight: 650, color: DJ.mute),
+                ),
+              ),
+      ),
       _errorLine(),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: DJ.sheetCurve,
+        child: _closed == null
+            ? const SizedBox(width: double.infinity)
+            : Container(
+                margin: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: DJ.redSoft,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: DJ.red.withValues(alpha: .35)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Symbols.no_accounts_rounded, color: DJ.red, fill: 1),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('This account is closed', style: dj(15, weight: 800, color: DJ.red)),
+                          const SizedBox(height: 4),
+                          Text(_closed!, style: dj(13.5, color: DJ.navy, height: 1.4)),
+                          const SizedBox(height: 6),
+                          Text('No code was sent. You can use a different number.', style: dj(12.5, color: DJ.mute, height: 1.35)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+      // Came back to fix the number after a code went out: say when another can be sent.
+      AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: DJ.sheetCurve,
+        child: _wait == 0
+            ? const SizedBox(width: double.infinity)
+            : Container(
+                margin: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  children: [
+                    Icon(Symbols.timer_rounded, size: 20, color: DJ.goldInk),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'A code was just sent. Fix the number if it was wrong; you can send a new code in ${_waitLabel()}.',
+                        style: dj(13, color: DJ.goldInk, weight: 650, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
       const SizedBox(height: 16),
       Reveal(
         index: 3,
@@ -327,6 +440,22 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
               TextSpan(text: _phone.text.trim(), style: dj(16, weight: 750, color: DJ.navy)),
               const TextSpan(text: '.'),
             ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+            onPressed: _busy
+                ? null
+                : () {
+                    _code.clear();
+                    setState(() => _error = null);
+                    _go(_Step.phone);
+                  },
+            icon: Icon(Symbols.edit_rounded, size: 17, color: DJ.teal),
+            label: Text('Wrong number? Change it', style: dj(14, weight: 750, color: DJ.teal)),
           ),
         ),
         const SizedBox(height: 28),
@@ -386,7 +515,7 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
               : Center(
                   key: ValueKey(_wait > 0),
                   child: _wait > 0
-                      ? Text('Send again in ${_wait}s', style: dj(15, weight: 600, color: DJ.mute))
+                      ? Text('Send again in ${_waitLabel()}', style: dj(15, weight: 600, color: DJ.mute))
                       : DjButton('Send a new code', variant: BtnVariant.ghost, height: 44, expand: false, onPressed: _send),
                 ),
         ),

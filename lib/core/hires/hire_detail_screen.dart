@@ -510,9 +510,8 @@ class _Hero extends StatelessWidget {
                 initials: initials.isEmpty ? '?' : initials,
                 size: 52,
                 tone: DJ.brandTeal,
-                photoUrl: worker
-                    ? h['customer_photo_url'] as String?
-                    : w?['photo_url'] as String?,
+                // Workers don't see the customer's picture.
+                photoUrl: worker ? null : w?['photo_url'] as String?,
               ),
               const SizedBox(width: 12),
               Expanded(

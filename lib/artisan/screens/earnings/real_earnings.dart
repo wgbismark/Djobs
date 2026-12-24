@@ -439,7 +439,7 @@ class _RealTaxScreenState extends State<RealTaxScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),
                     children: [
                       DjCard(
-                        color: DJ.navy,
+                        color: DJ.brandNavy,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [

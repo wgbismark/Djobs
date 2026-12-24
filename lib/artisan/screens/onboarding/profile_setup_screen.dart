@@ -10,9 +10,9 @@ import 'package:djobs/artisan/models/registration_options.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
-import 'package:djobs/core/data/models.dart';
+import 'package:djobs/artisan/models/trade_pick.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
-import 'package:djobs/artisan/widgets/skill_picker.dart';
+import 'package:djobs/artisan/widgets/trade_skills_picker.dart';
 import 'package:djobs/core/widgets/ui.dart';
 
 const trades = [
@@ -31,7 +31,7 @@ List<String> artisanProfileMissingRequirements({
   required bool experienceValid,
 }) => [
   if (!fullNameValid) 'Enter your first and last name',
-  if (!tradeSelected) 'Choose at least one trade',
+  if (!tradeSelected) 'Choose at least one service',
   if (!requiredLocationSelected) 'Choose your region or district',
   if (skillCount < 1) 'Choose at least one skill',
   if (!experienceValid) 'Enter your years of experience (0 if you’re new)',
@@ -45,12 +45,11 @@ class ProfileSetupScreen extends StatefulWidget {
 }
 
 class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
-  /// Every service the artisan offers, in the order picked (1 to 5).
-  final Set<String> _trades = {};
-  String get _tradeCode => _trades.isEmpty ? '' : _trades.first;
+  /// The trades the artisan does, each with its skills (1 to 5; the first is the main one).
+  List<TradePick> _picks = [];
+  String get _tradeCode => _picks.isEmpty ? '' : _picks.first.trade;
+  int get _skillCount => _picks.fold(0, (n, p) => n + p.count);
   String _districtCode = '', _regionCode = '';
-  final Set<String> _skills = {};
-  final List<String> _pending = [];
   final Set<String> _areas = {};
   final _areaController = TextEditingController();
   final _districtSearch = TextEditingController();
@@ -60,7 +59,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final _tradeKey = GlobalKey();
   final _regionKey = GlobalKey();
   final _districtKey = GlobalKey();
-  final _skillsKey = GlobalKey();
   final _yearsKey = GlobalKey();
   final _firstNameFocus = FocusNode();
   final _lastNameFocus = FocusNode();
@@ -91,7 +89,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         (_options!.regions.isEmpty
             ? _districtCode.isNotEmpty
             : _regionCode.isNotEmpty),
-    skillCount: _skills.length + _pending.length,
+    skillCount: _skillCount,
     experienceValid: _yearsOk,
   );
   bool get _ok => _options != null && _missingRequirements.isEmpty;
@@ -106,7 +104,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             : _regionCode.isEmpty)) {
       return _options!.regions.isEmpty ? _districtKey : _regionKey;
     }
-    if (_skills.isEmpty && _pending.isEmpty) return _skillsKey;
+    if (_skillCount == 0) return _tradeKey;
     return _yearsKey;
   }
 
@@ -120,7 +118,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             : _regionCode.isEmpty)) {
       return null;
     }
-    if (_skills.isEmpty && _pending.isEmpty) return null;
+    if (_skillCount == 0) return null;
     if (!_yearsOk) return _yearsFocus;
     return null;
   }
@@ -145,20 +143,19 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
 
     final options = _options!;
-    final category = options.categories
-        .where((c) => c.code == _tradeCode)
-        .firstOrNull;
-    if (category == null) return;
+    final main = options.trade(_tradeCode);
     context.read<SessionStore>().saveProfile(
       name: _fullName,
-      trade: _categoryLabel(category),
+      trade: main?.name ?? _tradeCode,
       tradeCode: _tradeCode,
-      tradeCodes: _trades.toList(),
+      tradeCodes: [for (final p in _picks) p.trade],
       districtCode: _districtCode,
       regionCode: _regionCode,
       termsVersion: options.termsVersion,
-      skills: _skills.toList(),
-      pending: _pending,
+      skills: [for (final p in _picks) ...p.skills],
+      pending: [for (final p in _picks) ...p.newSkills],
+      picks: _picks,
+      tradesShape: options.hasTrades,
       areas: _areas.isNotEmpty
           ? _areas.toList()
           : [
@@ -215,40 +212,38 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       final api = context.read<DjobsApi>();
       final response = await api.getRegistrationOptions();
       final options = ArtisanRegistrationOptions.fromJson(response);
-      if (options.categories.isEmpty ||
+      if (options.trades.isEmpty ||
           (options.districts.isEmpty && options.regions.isEmpty)) {
         throw const FormatException(
-          'No artisan categories or regions are available yet.',
+          'No services or regions are available yet. Tap Retry.',
         );
       }
       if (!mounted) return;
       setState(() {
         _options = options;
         final me = context.read<SessionStore>().me;
-        final before = me?.tradeCodes ?? const <String>[];
-        _trades
-          ..clear()
-          ..addAll(
-            before.isNotEmpty ? before : [options.categories.first.code],
-          );
+        // Coming back from step 2 keeps what was picked.
+        final before = me == null
+            ? const <TradePick>[]
+            : me.tradePicks.isNotEmpty
+            ? me.tradePicks
+            : [for (final t in me.trades) if (t.skills.isNotEmpty) t.toPick()];
+        _picks = [
+          for (final p in before)
+            if (options.trade(p.trade) != null && p.valid) p.copy(),
+        ];
         _districtCode = before.isNotEmpty ? me!.districtCode : '';
         _regionCode = before.isNotEmpty ? me!.regionCode : '';
         if (before.isNotEmpty) {
-          _skills
-            ..clear()
-            ..addAll(me!.skills);
-          _pending
-            ..clear()
-            ..addAll(me.pendingSkills);
           _areas
             ..clear()
             ..addAll(
-              me.areas.where(
+              me!.areas.where(
                 (a) =>
                     !options.districts.any((d) => d.name == a || d.code == a),
               ),
             );
-          _yearsController.text = me.years.toString();
+          _yearsController.text = me!.years.toString();
         }
         _loading = false;
       });
@@ -268,19 +263,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       }
     }
   }
-
-  String _categoryLabel(RegistrationCategory category) =>
-      trades.where((trade) => trade.$2 == category.code).firstOrNull?.$1 ??
-      category.name;
-
-  IconData _categoryIcon(String code) => switch (code) {
-    'plumbing' => Symbols.plumbing_rounded,
-    'electrical' => Symbols.electrical_services_rounded,
-    'cleaning' => Symbols.cleaning_services_rounded,
-    'handyman' => Symbols.handyman_rounded,
-    'tiling' => Symbols.grid_view_rounded,
-    _ => Symbols.work_rounded,
-  };
 
   void _addArea() {
     final area = _areaController.text.trim();
@@ -367,15 +349,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   Widget build(BuildContext context) {
     final me = context.watch<SessionStore>().me!;
     final options = _options;
-    final pickerCategories = [
-      for (final c in options?.categories ?? const <RegistrationCategory>[])
-        if (_trades.contains(c.code))
-          ServiceCategory(c.code, c.name, _categoryIcon(c.code), ''),
-    ];
-    final availableSkills = options?.skills
-        .where((skill) => _trades.contains(skill.category))
-        .map((skill) => Skill(skill.code, skill.name, skill.category, const []))
-        .toList();
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -459,46 +432,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   if (options != null) ...[
                     DjField(
                       key: _tradeKey,
-                      label: 'Your trades',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final t in options.categories)
-                                DjChip(
-                                  _categoryLabel(t),
-                                  icon: _categoryIcon(t.code),
-                                  active: _trades.contains(t.code),
-                                  onTap: () => setState(() {
-                                    if (_trades.contains(t.code)) {
-                                      if (_trades.length == 1) return;
-                                      _trades.remove(t.code);
-                                      _skills.removeWhere(
-                                        (id) => options.skills.any(
-                                          (s) =>
-                                              s.code == id &&
-                                              s.category == t.code,
-                                        ),
-                                      );
-                                    } else if (_trades.length < 5) {
-                                      _trades.add(t.code);
-                                    }
-                                  }),
-                                ),
-                            ],
-                          ),
-                          if (_attemptedContinue && _trades.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 7),
-                              child: Text(
-                                'Choose at least one trade',
-                                style: dj(12.5, color: DJ.red, weight: 600),
-                              ),
-                            ),
-                        ],
+                      label: 'What work do you do?',
+                      helper: 'Pick your service, then the skills you do in it. Add up to 5 services; the first is your main one.',
+                      child: TradeSkillsPicker(
+                        options: options,
+                        picks: _picks,
+                        showErrors: _attemptedContinue,
+                        onChanged: (next) => setState(() => _picks = next),
                       ),
                     ),
                     if (options.regions.isNotEmpty)
@@ -624,47 +564,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                           ],
                         ),
                       ),
-                    DjField(
-                      key: _skillsKey,
-                      label: 'Your skills',
-                      helper: 'Can’t find a skill? Add it — it’s usable straight away while our team reviews it.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SkillPicker(
-                            category: _tradeCode,
-                            selected: _skills,
-                            pending: _pending,
-                            availableSkills: availableSkills,
-                            availableCategories: pickerCategories,
-                            onToggle: (id) => setState(
-                              () => _skills.contains(id)
-                                  ? _skills.remove(id)
-                                  : (_skills.length + _pending.length < 5
-                                        ? _skills.add(id)
-                                        : null),
-                            ),
-                            onAddPending: (name) => setState(() {
-                              if (_skills.length + _pending.length < 5) {
-                                _pending.add(name);
-                              }
-                            }),
-                            onRemovePending: (name) =>
-                                setState(() => _pending.remove(name)),
-                          ),
-                          if (_attemptedContinue &&
-                              _skills.isEmpty &&
-                              _pending.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 7),
-                              child: Text(
-                                'Choose at least one skill',
-                                style: dj(12.5, color: DJ.red, weight: 600),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                   ],
                   DjField(
                     label: 'Where do you work? (optional)',

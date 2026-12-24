@@ -28,6 +28,9 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
   bool _refreshing = false;
   String? _error;
 
+  /// The face check as GET /me/face-check gives it (null until loaded / not on this server).
+  String? _faceState;
+
   @override
   void initState() {
     super.initState();
@@ -63,6 +66,15 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
         );
       }
       session.updateFromServerProfile(Map<String, dynamic>.from(artisan));
+      try {
+        final r = await api.getFaceCheck();
+        final d = r['data'] is Map ? r['data'] as Map : r;
+        final latest = d['latest'] is Map ? d['latest'] as Map : null;
+        final st = latest?['state'] ?? d['state'];
+        if (mounted) setState(() => _faceState = st is String ? st : null);
+      } on ApiException {
+        // Older servers: no face check status.
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = _apiMessage(e));
     } on FormatException catch (e) {
@@ -88,6 +100,9 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
     final makerApproved =
         me.kycStatus == 'maker_approved' || me.kycStatus == 'approved';
     final detail = me.kycInfoRequest ?? me.kycDecisionReason;
+    final faceWaiting = _faceState == 'review' || _faceState == 'checking';
+    final faceDone = _faceState == 'passed' || _faceState == 'approved';
+    final faceRefused = _faceState == 'rejected';
     final title = needsInfo
         ? 'One more step is needed'
         : rejected
@@ -234,6 +249,59 @@ physics: const AlwaysScrollableScrollPhysics(),
                       ),
                     ),
                     const SizedBox(height: 18),
+                    Reveal(
+                      index: 2,
+                      child: _Progress(
+                        steps: [
+                          (Symbols.person_check_rounded, 'Profile sent', 'Your services, skills and details', _Stage.done),
+                          (
+                            Symbols.face_rounded,
+                            'Face check',
+                            faceDone
+                                ? 'Checked'
+                                : faceWaiting
+                                ? 'A person is checking it. We’ll send you an SMS.'
+                                : faceRefused
+                                ? 'Not accepted. Contact D-JOBS support.'
+                                : _faceState == null
+                                ? 'Done when you sent your documents'
+                                : 'Needed before your documents are reviewed',
+                            faceDone || _faceState == null
+                                ? _Stage.done
+                                : faceWaiting
+                                ? _Stage.now
+                                : faceRefused
+                                ? _Stage.problem
+                                : _Stage.todo,
+                          ),
+                          (
+                            Symbols.description_rounded,
+                            'Documents',
+                            needsInfo
+                                ? (faceWaiting ? 'Update them after your face check result' : 'Update the items above')
+                                : rejected
+                                ? 'Not approved'
+                                : makerApproved
+                                ? 'Approved'
+                                : 'Your partner manager is reviewing them',
+                            needsInfo
+                                ? (faceWaiting ? _Stage.todo : _Stage.problem)
+                                : rejected
+                                ? _Stage.problem
+                                : makerApproved
+                                ? _Stage.done
+                                : _Stage.now,
+                          ),
+                          (
+                            Symbols.verified_rounded,
+                            'Final approval',
+                            makerApproved ? 'A last check, then jobs unlock' : 'Then jobs and payouts unlock',
+                            makerApproved ? _Stage.now : _Stage.todo,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
                     DjCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,8 +310,8 @@ physics: const AlwaysScrollableScrollPhysics(),
                           const SizedBox(height: 12),
                           _ProfileRow(
                             icon: Symbols.work_rounded,
-                            label: 'Trade',
-                            value: me.trade,
+                            label: me.trades.length > 1 ? 'Services' : 'Service',
+                            value: me.trades.isEmpty ? me.trade : me.trades.map((t) => t.name).join(', '),
                           ),
                           const SizedBox(height: 10),
                           _ProfileRow(
@@ -276,14 +344,32 @@ physics: const AlwaysScrollableScrollPhysics(),
                     ),
                     const SizedBox(height: 14),
                     if (_error != null) ErrorBanner(_error!),
+                    if (needsInfo && faceWaiting)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(14)),
+                        child: Row(
+                          children: [
+                            Icon(Symbols.schedule_rounded, color: DJ.goldInk),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Your face check is with a person now. When you get our SMS, come back and update your documents.',
+                                style: dj(13, color: DJ.goldInk, weight: 650, height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     DjButton(
-                      needsInfo ? 'Update documents' : 'Refresh status',
+                      needsInfo && !faceWaiting ? 'Update documents' : 'Refresh status',
                       variant: BtnVariant.gold,
-                      icon: needsInfo
+                      icon: needsInfo && !faceWaiting
                           ? Symbols.upload_rounded
                           : Symbols.refresh_rounded,
                       loading: _refreshing,
-                      onPressed: needsInfo ? _updateDocuments : _refresh,
+                      onPressed: needsInfo && !faceWaiting ? _updateDocuments : _refresh,
                     ),
                     const SizedBox(height: 10),
                     Center(
@@ -335,4 +421,113 @@ class _ProfileRow extends StatelessWidget {
       ),
     ],
   );
+}
+
+enum _Stage { done, now, todo, problem }
+
+/// Where the application is: each step with a tick, a pulse for "now", or a warning.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.steps});
+  final List<(IconData, String, String, _Stage)> steps;
+
+  @override
+  Widget build(BuildContext context) => DjCard(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Your progress', style: dj(16, weight: 800)),
+        const SizedBox(height: 14),
+        for (final (i, (icon, title, sub, stage)) in steps.indexed)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 34,
+                  child: Column(
+                    children: [
+                      _Dot(stage: stage, icon: icon),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 3),
+                            color: stage == _Stage.done ? DJ.teal : DJ.line,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 16, top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: dj(14.5, weight: 800, color: stage == _Stage.todo ? DJ.mute : DJ.navy),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          sub,
+                          style: dj(
+                            12.5,
+                            height: 1.35,
+                            weight: 600,
+                            color: switch (stage) {
+                              _Stage.problem => DJ.red,
+                              _Stage.now => DJ.goldInk,
+                              _ => DJ.mute,
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.stage, required this.icon});
+  final _Stage stage;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, ic) = switch (stage) {
+      _Stage.done => (DJ.teal, DJ.white, Symbols.check_rounded),
+      _Stage.now => (DJ.gold, DJ.brandNavy, Symbols.schedule_rounded),
+      _Stage.problem => (DJ.red, DJ.white, Symbols.priority_high_rounded),
+      _Stage.todo => (DJ.sand, DJ.mute, icon),
+    };
+    final dot = Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      child: Icon(ic, size: 17, color: fg, fill: 1),
+    );
+    if (stage != _Stage.now || calm(context)) return dot;
+    // A soft pulse on the step that's happening now.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1400),
+      builder: (_, v, child) => Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: DJ.gold.withValues(alpha: .45 * (1 - v)), blurRadius: 2, spreadRadius: 8 * v)],
+        ),
+        child: child,
+      ),
+      child: dot,
+    );
+  }
 }

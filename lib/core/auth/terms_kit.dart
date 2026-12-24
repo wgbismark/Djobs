@@ -128,12 +128,26 @@ class TermsPoint extends StatelessWidget {
   );
 }
 
-/// Language picker as chips.
+/// Language picker as chips. (No "translate" icon: it draws a Chinese character.)
 class TermsLanguages extends StatelessWidget {
-  const TermsLanguages({super.key, required this.languages, required this.value, required this.onChanged});
+  const TermsLanguages({super.key, required this.languages, required this.value, required this.onChanged, this.loading = false});
   final List<String> languages;
   final String value;
   final ValueChanged<String> onChanged;
+  final bool loading;
+
+  /// Language names as people say them, when the server sends a code.
+  static String label(String l) => switch (l.trim().toLowerCase()) {
+    'en' || 'eng' || 'english' => 'English',
+    'tw' || 'twi' || 'ak' || 'aka' || 'akan' => 'Twi',
+    'ee' || 'ewe' => 'Ewe',
+    'gaa' || 'ga' => 'Ga',
+    'dag' || 'dagbani' => 'Dagbani',
+    'ha' || 'hau' || 'hausa' => 'Hausa',
+    'fat' || 'fante' || 'fanti' => 'Fante',
+    'fr' || 'fra' || 'french' => 'French',
+    _ => l.trim(),
+  };
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -141,7 +155,12 @@ class TermsLanguages extends StatelessWidget {
     runSpacing: 8,
     children: [
       for (final l in languages)
-        DjChip(l, active: l == value, icon: l == value ? Symbols.translate_rounded : null, onTap: () => onChanged(l)),
+        DjChip(
+          label(l),
+          active: l == value,
+          icon: l == value ? (loading ? Symbols.progress_activity_rounded : Symbols.check_rounded) : null,
+          onTap: loading ? null : () => onChanged(l),
+        ),
     ],
   );
 }

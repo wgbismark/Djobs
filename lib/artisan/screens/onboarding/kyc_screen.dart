@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -17,7 +19,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
 import 'package:djobs/artisan/screens/onboarding/profile_setup_screen.dart';
-import 'package:djobs/artisan/screens/onboarding/partner_code_screen.dart';
+import 'package:djobs/artisan/models/trade_pick.dart';
+import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 
 class KycScreen extends StatefulWidget {
@@ -46,7 +49,7 @@ class _KycScreenState extends State<KycScreen> {
   /// The partner manager D-JOBS assigns for this spot (read-only); null = none yet.
   Json? _manager;
   bool _managerLoading = false, _managerChecked = false;
-  String? _confirmedPartnerCode;
+  List<Json> _others = const [];
   static const _spotKey = 'artisan_signup_spot';
 
   static final _cardRe = RegExp(r'^GHA-\d{9}-\d$');
@@ -73,7 +76,7 @@ class _KycScreenState extends State<KycScreen> {
           me.districtCode.isNotEmpty || me.regionCode.isNotEmpty,
       hasTrade: me.tradeCode.isNotEmpty,
       acceptedTerms: me.termsVersion.isNotEmpty,
-      hasSelfie: _documents.any((document) => document.kind == 'selfie'),
+      hasSelfie: _documents.any((document) => document.kind == 'selfie') || (_faceDone && !_selfieNeeded),
       workPhotoCount: _count('proof_of_work'),
       hasCertificate: _count('certificate') > 0,
       resubmittedDocumentCount: _documents.length,
@@ -86,6 +89,10 @@ class _KycScreenState extends State<KycScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final photo = FaceCheckPhoto.recent;
+      if (mounted && photo != null) _useFacePhoto(photo);
+    });
     final me = context.read<SessionStore>().me!;
     _name = TextEditingController(text: me.name);
     _card = TextEditingController(
@@ -133,6 +140,10 @@ class _KycScreenState extends State<KycScreen> {
         _manager = r['data'] is Map
             ? Map<String, dynamic>.from(r['data'] as Map)
             : null;
+        _others = [
+          for (final o in (r['others'] is List ? r['others'] as List : const []))
+            if (o is Map) Map<String, dynamic>.from(o),
+        ].take(2).toList();
         _managerChecked = true;
       });
     } on ApiException {
@@ -144,69 +155,122 @@ class _KycScreenState extends State<KycScreen> {
 
   Widget _managerCard() {
     final m = _manager;
-    String text(Object? v) => v is Map ? '${v['name'] ?? ''}' : '${v ?? ''}';
-    final sub = [
-      text(m?['phone']),
-      text(m?['region']),
-      text(m?['district']),
-    ].where((s) => s.isNotEmpty && s != 'null').join(' · ');
+    String text(Object? v) {
+      final t = v is Map ? '${v['name'] ?? ''}' : '${v ?? ''}';
+      return t == 'null' ? '' : t.trim();
+    }
+
+    String distance(Object? metres) {
+      if (metres is! num) return '';
+      return metres < 1000
+          ? '${metres.round()} m away'
+          : '${(metres / 1000).toStringAsFixed(metres < 10000 ? 1 : 0)} km away';
+    }
+
+    final office = m?['office'] is Map ? m!['office'] as Map : const {};
+    final business = text(m?['business_name']);
+    final person = text(m?['name']);
+    final title = business.isNotEmpty ? business : (person.isNotEmpty ? person : 'Assigned');
+    Widget line(IconData icon, String value) => value.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 16, color: DJ.mute),
+                const SizedBox(width: 8),
+                Expanded(child: Text(value, style: dj(13, height: 1.35))),
+              ],
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: DjCard(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: DJ.accentSoft,
-                shape: BoxShape.circle,
-              ),
-              child: _managerLoading
-                  ? const Padding(
-                      padding: EdgeInsets.all(11),
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Symbols.support_agent_rounded,
-                      color: DJ.accent,
-                      fill: 1,
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: AnimatedSize(
+        duration: Duration(milliseconds: calm(context) ? 0 : 260),
+        alignment: Alignment.topCenter,
+        child: DjCard(
+          padding: const EdgeInsets.all(14),
+          border: m == null ? null : DJ.teal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    'Your partner manager',
-                    style: dj(12, color: DJ.mute, weight: 650),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: DJ.accentSoft, shape: BoxShape.circle),
+                    child: _managerLoading
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(Symbols.support_agent_rounded, color: DJ.accent, fill: 1),
                   ),
-                  Text(
-                    _managerLoading
-                        ? 'Finding the one near you…'
-                        : (m == null
-                              ? 'Not assigned yet'
-                              : text(m['name']).isEmpty
-                              ? 'Assigned'
-                              : text(m['name'])),
-                    style: dj(15, weight: 800),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Your partner manager', style: dj(12, color: DJ.mute, weight: 650)),
+                        Text(
+                          _managerLoading
+                              ? 'Finding the one near you…'
+                              : (m == null ? 'Not assigned yet' : title),
+                          style: dj(15.5, weight: 800),
+                        ),
+                        if (m != null && business.isNotEmpty && person.isNotEmpty)
+                          Text(person, style: dj(13, color: DJ.mute, weight: 650)),
+                      ],
+                    ),
                   ),
-                  Text(
-                    m == null
-                        ? 'D-JOBS assigns one near you soon. They approve your account.'
-                        : '${sub.isEmpty ? '' : '$sub\n'}They approve your account. Assigned by D-JOBS.',
-                    style: dj(12.5, color: DJ.mute, height: 1.35),
-                  ),
+                  if (m != null && !_managerLoading)
+                    Icon(Symbols.verified_rounded, color: DJ.teal, fill: 1),
                 ],
               ),
-            ),
-          ],
+              if (m != null && !_managerLoading) ...[
+                const SizedBox(height: 4),
+                line(Symbols.location_city_rounded, text(m['district'])),
+                line(Symbols.storefront_rounded, text(office['address'])),
+                line(Symbols.schedule_rounded, text(office['hours'])),
+                line(Symbols.call_rounded, text(office['phone'])),
+                line(Symbols.near_me_rounded, distance(m['distance_m'])),
+              ],
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: DJ.tealSoft, borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                  m == null
+                      ? 'D-JOBS assigns the partner manager closest to the place you marked. They approve your account.'
+                      : 'Picked for you from the place you marked on the map. They approve your account and you can see them later in your profile.',
+                  style: dj(12.5, color: DJ.teal, weight: 650, height: 1.35),
+                ),
+              ),
+              if (m != null && _others.isNotEmpty && !_managerLoading) ...[
+                const SizedBox(height: 10),
+                Text('Also near you', style: dj(12, color: DJ.mute, weight: 700)),
+                for (final o in _others)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      [
+                        text(o['business_name']).isNotEmpty ? text(o['business_name']) : text(o['name']),
+                        text(o['district']),
+                        distance(o['distance_m']),
+                      ].where((x) => x.isNotEmpty).join(' · '),
+                      style: dj(12.5, color: DJ.mute),
+                    ),
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
+
 
   /// GPS; if location can't be used (refused, off, Dual App), offers the map instead of failing.
   Future<void> _useHere() async {
@@ -345,6 +409,46 @@ class _KycScreenState extends State<KycScreen> {
       error.fields.values.expand((messages) => messages).firstOrNull ??
       error.message;
 
+  void _keepDocument(String kind, Json response) {
+    final uploaded = response['document'];
+    if (uploaded is! Map ||
+        uploaded['id'] is! String ||
+        (uploaded['id'] as String).isEmpty) {
+      throw const FormatException(
+        'The server did not return the uploaded document ID.',
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      if (kind != 'proof_of_work') {
+        _documents.removeWhere((document) => document.kind == kind);
+      }
+      _documents.add(_UploadedDocument(kind, uploaded['id'] as String));
+      _error = null;
+    });
+  }
+
+  /// The face check's camera photo, sent as the selfie so nobody takes two.
+  Future<void> _useFacePhoto(List<int> bytes) async {
+    if (_documents.any((d) => d.kind == 'selfie')) return;
+    final api = context.read<DjobsApi>();
+    setState(() => _uploading.add('selfie'));
+    try {
+      final r = await api.uploadKycDocument(
+        'selfie',
+        ApiFile('file', 'face-check.jpg', Uint8List.fromList(bytes)),
+        key: ApiClient.newKey(),
+      );
+      _keepDocument('selfie', r);
+    } on ApiException {
+      // Not fatal: the face check itself went through.
+    } on FormatException {
+      // Same.
+    } finally {
+      if (mounted) setState(() => _uploading.remove('selfie'));
+    }
+  }
+
   Future<void> _addDocument(String kind) async {
     if (_uploading.contains(kind) ||
         (kind == 'proof_of_work' && _count(kind) >= 3)) {
@@ -386,24 +490,10 @@ class _KycScreenState extends State<KycScreen> {
         ApiFile('file', photo.name, bytes),
         key: key,
       );
-      final uploaded = response['document'];
-      if (uploaded is! Map ||
-          uploaded['id'] is! String ||
-          (uploaded['id'] as String).isEmpty) {
-        throw const FormatException(
-          'The server did not return the uploaded document ID.',
-        );
-      }
-      if (!mounted) return;
-      setState(() {
-        if (kind != 'proof_of_work') {
-          _documents.removeWhere((document) => document.kind == kind);
-        }
-        _documents.add(_UploadedDocument(kind, uploaded['id'] as String));
-        _error = null;
-      });
+      _keepDocument(kind, response);
       _uploadKeys.remove(actionKey);
       HapticFeedback.lightImpact();
+      return;
     } on ApiException catch (e) {
       if (e.status >= 400 && e.status < 500 && actionKey != null) {
         _uploadKeys.remove(actionKey);
@@ -567,18 +657,14 @@ class _KycScreenState extends State<KycScreen> {
     }
   }
 
-  Future<void> _continueToPartnerCode() async {
-    if (!_canSubmit) return;
-    final choice = await Navigator.of(context).push<PartnerCodeChoice>(
-      MaterialPageRoute(builder: (_) => const PartnerCodeScreen()),
-    );
-    if (!mounted || choice == null) return;
-    setState(() => _confirmedPartnerCode = choice.partnerCode);
-    await _submit();
-  }
-
   /// The live face check is done on this phone (it may also be asked for when sending).
   bool _faceDone = false;
+
+  /// The server still wants a separate selfie photo (it said so on sending).
+  bool _selfieNeeded = false;
+
+  /// Sent again once on its own after using the face check photo as the selfie.
+  bool _selfieRetried = false;
   bool _faceResent = false;
 
   bool _isFaceCheck(ApiException e) =>
@@ -639,8 +725,17 @@ class _KycScreenState extends State<KycScreen> {
     );
   }
 
-  Future<bool> _doFaceCheck({ApiException? fromError}) async {
-    final ok = await openFaceCheck(context, fromError?.purpose ?? FaceCheckPurpose.registration, fromError: fromError);
+  Future<bool> _doFaceCheck({ApiException? fromError, bool auto = false}) async {
+    final card = _card.text.trim().toUpperCase();
+    final ok = await openFaceCheck(
+      context,
+      fromError?.purpose ?? FaceCheckPurpose.registration,
+      fromError: fromError,
+      fullName: _name.text.trim(),
+      ghanaCardNo: _cardOk ? card : null,
+      onPhoto: _useFacePhoto,
+      autoContinue: auto,
+    );
     if (ok && mounted) {
       HapticFeedback.mediumImpact();
       setState(() {
@@ -666,7 +761,7 @@ class _KycScreenState extends State<KycScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(_faceDone ? 'Face check done' : 'Step 1 · Face check', style: dj(15.5, weight: 800)),
-                Text(_faceDone ? 'Thanks. You can send your documents.' : 'A quick live check with your camera. Do this first.', style: dj(12.5, color: DJ.mute)),
+                Text(_faceDone ? 'Thanks. Its photo is used as your selfie.' : 'A quick live check with your camera. It also takes your selfie.', style: dj(12.5, color: DJ.mute)),
               ],
             ),
           ),
@@ -702,12 +797,21 @@ class _KycScreenState extends State<KycScreen> {
           'full_name': _name.text.trim(),
           if (me.regionCode.isNotEmpty) 'region': me.regionCode,
           if (me.districtCode.isNotEmpty) 'district': me.districtCode,
-          'categories': me.tradeCodes.isEmpty ? [me.tradeCode] : me.tradeCodes,
-          'skills': me.skills,
-          'new_skills': [
-            for (final skill in me.pendingSkills)
-              {'name': skill, 'category': me.tradeCode},
-          ],
+          // Trades with their skills (new servers), else the older flat fields.
+          if (me.tradesShape && me.tradePicks.isNotEmpty)
+            'trades': [for (final p in me.tradePicks) p.toJson()]
+          else
+            ...legacyWorkFields(
+              me.tradePicks.isNotEmpty
+                  ? me.tradePicks
+                  : [
+                      TradePick(
+                        me.tradeCode,
+                        skills: me.skills,
+                        newSkills: me.pendingSkills,
+                      ),
+                    ],
+            ),
           'work_areas': me.areas,
           'years_experience': me.years,
           'ghana_card_no': _card.text.trim().toUpperCase(),
@@ -723,8 +827,6 @@ class _KycScreenState extends State<KycScreen> {
             if (_spotLabel != null && _spotLabel!.isNotEmpty)
               'address': _spotLabel,
           },
-          if (_confirmedPartnerCode != null)
-            'partner_code': _confirmedPartnerCode,
         }, key: _submissionKey);
       }
 
@@ -739,6 +841,7 @@ class _KycScreenState extends State<KycScreen> {
         ghanaCard: widget.resubmission ? null : _card.text.trim().toUpperCase(),
       );
       _submissionKey = null;
+      FaceCheckPhoto.clear();
       if (!widget.resubmission)
         const FlutterSecureStorage()
             .delete(key: _spotKey)
@@ -750,12 +853,27 @@ class _KycScreenState extends State<KycScreen> {
       if (e.status >= 400 && e.status < 500) {
         _submissionKey = null;
       }
+      // The server still wants a photo of the person (e.g. "Add one photo of yourself, taken
+      // now."): with no selfie sent, any refusal of the documents brings the Selfie card back.
+      final hasSelfie = _documents.any((d) => d.kind == 'selfie');
+      final aboutDocs = e.fields.keys.any((k) => k.startsWith('documents')) ||
+          RegExp(r'selfie|photo of yourself|your face', caseSensitive: false).hasMatch(_apiMessage(e));
+      if (e.status == 422 && !hasSelfie && aboutDocs && mounted) {
+        final photo = FaceCheckPhoto.recent;
+        if (photo != null && !_selfieRetried) {
+          _selfieRetried = true;
+          setState(() => _busy = false);
+          await _useFacePhoto(photo);
+          if (mounted && _documents.any((d) => d.kind == 'selfie')) return _submit();
+        }
+        if (mounted) setState(() => _selfieNeeded = true);
+      }
       // The server wants the live face check first: open it, then send again on its own.
       if (mounted && _isFaceCheck(e) && e.code != 'FACE_CHECK_REFUSED') {
         setState(() => _busy = false);
         final waiting = e.code == 'FACE_CHECK_IN_REVIEW';
         if (!waiting && !_faceResent) {
-          final passed = await _doFaceCheck(fromError: e);
+          final passed = await _doFaceCheck(fromError: e, auto: true);
           if (passed && mounted) {
             _faceResent = true;
             return _submit();
@@ -913,16 +1031,17 @@ class _KycScreenState extends State<KycScreen> {
                   ],
                   if (!widget.resubmission) _spotCard(),
                   if (!widget.resubmission &&
-                      _confirmedPartnerCode == null &&
                       (_managerLoading || _managerChecked))
                     _managerCard(),
                   _faceCard(),
-                  _documentCard(
-                    'selfie',
-                    Symbols.face_rounded,
-                    'Selfie',
-                    'Take a clear photo of your face',
-                  ),
+                  // After the face check its photo is the selfie: only ask if the server still wants one.
+                  if (!_faceDone || _selfieNeeded)
+                    _documentCard(
+                      'selfie',
+                      Symbols.face_rounded,
+                      'Selfie',
+                      _faceDone ? 'Take one quick photo of your face now' : 'Or do the face check above instead',
+                    ),
                   _documentCard(
                     'proof_of_work',
                     Symbols.construction_rounded,
@@ -934,7 +1053,7 @@ class _KycScreenState extends State<KycScreen> {
                     'certificate',
                     Symbols.workspace_premium_rounded,
                     'Certificate instead',
-                    'Photo of your trade certificate',
+                    'Photo of your certificate',
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 8),
@@ -975,11 +1094,7 @@ class _KycScreenState extends State<KycScreen> {
                   DjButton(
                     widget.resubmission ? 'Send updated documents' : 'Continue',
                     loading: _busy,
-                    onPressed: _canSubmit
-                        ? (widget.resubmission
-                              ? _submit
-                              : _continueToPartnerCode)
-                        : null,
+                    onPressed: _canSubmit ? _submit : null,
                   ),
                 ],
               ),
@@ -1018,7 +1133,7 @@ List<String> artisanRegistrationMissingRequirements({
     if (!hasMobileMoneyNetwork) 'Choose your MoMo network',
     if (!validMobileMoneyNumber) 'Enter a valid MoMo number',
     if (!hasRegionOrDistrict) 'Choose your region or district',
-    if (!hasTrade) 'Choose a trade',
+    if (!hasTrade) 'Choose a service',
     if (!acceptedTerms) 'Accept the artisan terms',
     if (!hasSelfie) 'Upload your selfie',
     if (!hasCertificate && workPhotoCount < 2)

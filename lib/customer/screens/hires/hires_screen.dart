@@ -10,7 +10,6 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/customer/state/auth_store.dart';
-import 'package:djobs/core/auth/face_check_screen.dart';
 
 class HiresScreen extends StatefulWidget {
   const HiresScreen({super.key});
@@ -337,10 +336,6 @@ class _HiresScreenState extends State<HiresScreen> {
       }
     } on ApiException catch (e) {
       if (mounted) {
-        if (await handleFaceCheckError(context, e)) {
-          await _offer(worker);
-          return;
-        }
         setState(() => _error = e.message);
       }
     } finally {

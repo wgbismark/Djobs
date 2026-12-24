@@ -106,7 +106,12 @@ MatchResult matchJob(String text) {
   return MatchResult(top, pros.take(4).map((p) => (artisan: p.artisan, overlap: p.overlap)).toList(), top.isEmpty ? null : top.first.cat);
 }
 
-String skillName(String id) => skillDb.firstWhere((s) => s.id == id, orElse: () => Skill(id, id, '', const [])).name;
+/// Skill names the server gave (registration-options), by code.
+final serverSkillNames = <String, String>{};
+
+String skillName(String id) =>
+    serverSkillNames[id] ??
+    skillDb.firstWhere((s) => s.id == id, orElse: () => Skill(id, id, '', const [])).name;
 
 /// Monthly plan fees in cedis, as GET /public/pricing gave them on 11 Dec 2026.
 const planArtisanPro = 100;

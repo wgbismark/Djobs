@@ -287,7 +287,7 @@ class WorkStore extends ChangeNotifier {
     () => ArtJob(
       id: 'DJB-24873',
       customer: 'Ama Asante',
-      customerPhoto: 'customer',
+      customerPhoto: '',
       area: 'East Legon',
       address: 'House 14, Lagos Avenue, East Legon',
       km: 2.1,
@@ -567,11 +567,8 @@ class WorkStore extends ChangeNotifier {
     final customer = d['customer'] is Map
         ? Map<String, dynamic>.from(d['customer'] as Map)
         : const <String, dynamic>{};
-    final customerPhoto = d['customer_photo_url'] as String?;
-    if (customerPhoto != null) {
-      livePhotos['customer:${customer['id'] ?? d['customer_id'] ?? d['ref']}'] =
-          customerPhoto;
-    }
+    // Artisans don't see the customer's picture (privacy): customer_photo_url is ignored.
+    const String? customerPhoto = null;
     final mine = d['my_estimate'] as Json?;
     final media = (d['media'] as List? ?? const []).whereType<Json>();
     final j =

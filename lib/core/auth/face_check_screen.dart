@@ -1,22 +1,44 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:amplify_face_liveness/amplify_face_liveness.dart';
 import 'package:amplify_foundation_dart/amplify_foundation_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/account.dart';
+import 'package:djobs/core/auth/face_capture_screen.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+
+/// The last face-check camera photo, kept in memory only (never written to the phone),
+/// so it can be sent as the registration selfie instead of taking another one.
+class FaceCheckPhoto {
+  static List<int>? _bytes;
+  static DateTime? _at;
+
+  /// The photo if it was taken in the last hour of this app session.
+  static List<int>? get recent =>
+      _at != null && DateTime.now().difference(_at!) < const Duration(hours: 1)
+      ? _bytes
+      : null;
+
+  static void keep(List<int> bytes) {
+    _bytes = List<int>.of(bytes);
+    _at = DateTime.now();
+  }
+
+  static void clear() {
+    _bytes = null;
+    _at = null;
+  }
+}
 
 class FaceCheckPurpose {
   static const registration = 'registration';
@@ -57,15 +79,28 @@ class _FaceCheckCredentials implements AWSCredentialsProvider {
   }
 }
 
+/// [fullName] and [ghanaCardNo] are what the person already typed (never asked twice);
+/// [onPhoto] gets the camera photo (it can be used as the selfie); [autoContinue] leaves
+/// at once when the check is already done or with a person.
 Future<bool> openFaceCheck(
   BuildContext context,
   String purpose, {
   ApiException? fromError,
+  String? fullName,
+  String? ghanaCardNo,
+  ValueChanged<List<int>>? onPhoto,
+  bool autoContinue = false,
 }) async {
   final result = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
-      builder: (_) =>
-          FaceCheckScreen(purpose: purpose, initialError: fromError),
+      builder: (_) => FaceCheckScreen(
+        purpose: purpose,
+        initialError: fromError,
+        fullName: fullName,
+        ghanaCardNo: ghanaCardNo,
+        onPhoto: onPhoto,
+        autoContinue: autoContinue,
+      ),
     ),
   );
   return result == true;
@@ -125,13 +160,21 @@ class FaceCheckScreen extends StatefulWidget {
     super.key,
     required this.purpose,
     this.initialError,
-    this.picker,
+    this.capture,
     this.livenessLauncher,
+    this.fullName,
+    this.ghanaCardNo,
+    this.onPhoto,
+    this.autoContinue = false,
   });
 
   final String purpose;
   final ApiException? initialError;
-  final ImagePicker? picker;
+  final String? fullName, ghanaCardNo;
+  final ValueChanged<List<int>>? onPhoto;
+  final bool autoContinue;
+  /// Opens the camera (tests pass their own).
+  final FaceCaptureLauncher? capture;
   final FaceLivenessLauncher? livenessLauncher;
 
   @override
@@ -139,7 +182,6 @@ class FaceCheckScreen extends StatefulWidget {
 }
 
 class _FaceCheckScreenState extends State<FaceCheckScreen> {
-  late final ImagePicker _picker = widget.picker ?? ImagePicker();
   final _ghanaCard = TextEditingController();
   late final TextEditingController _fullName;
   bool _consent = false;
@@ -158,8 +200,12 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
   void initState() {
     super.initState();
     _fullName = TextEditingController(
-      text: context.read<AccountStore>().name.trim(),
+      text: (widget.fullName?.trim().isNotEmpty ?? false)
+          ? widget.fullName!.trim()
+          : context.read<AccountStore>().name.trim(),
     );
+    final card = widget.ghanaCardNo?.trim().toUpperCase() ?? '';
+    if (RegExp(r'^GHA-\d{9}-\d$').hasMatch(card)) _ghanaCard.text = card;
     unawaited(_load());
   }
 
@@ -183,6 +229,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         _status = _unwrap(response);
         _loading = false;
       });
+      _leaveIfSettled();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -190,6 +237,17 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// Opened for the person (not by them): nothing to do here when it's done or with a person.
+  void _leaveIfSettled() {
+    if (!widget.autoContinue || !mounted) return;
+    final st = _faceCheckState;
+    final settled = st == 'passed' ||
+        st == 'approved' ||
+        ((st == 'review' || st == 'checking') &&
+            widget.purpose == FaceCheckPurpose.registration);
+    if (settled) Navigator.pop(context, true);
   }
 
   /// The server itself just asked for a check (e.g. 403 FACE_CHECK_REQUIRED on sending).
@@ -200,11 +258,17 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
 
   bool get _ghanaCardNeeded => _status['ghana_card_needed'] == true;
 
+  /// Already typed on the form before: don't ask again.
+  bool get _cardGiven => _cardValid && (widget.ghanaCardNo?.isNotEmpty ?? false);
+  bool get _nameGiven => widget.fullName?.trim().isNotEmpty ?? false;
+
+  /// The person's standing comes from `state`; the last try's own status is only a fallback.
   String get _faceCheckState {
+    final top = _status['state'];
+    if (top is String && top.isNotEmpty) return top;
     final latest = _status['latest'];
-    final latestState = latest is Map ? latest['state'] : null;
-    final state = latestState ?? _status['state'];
-    return state is String ? state : 'none';
+    final latestState = latest is Map ? latest['state'] ?? latest['status'] : null;
+    return latestState is String ? latestState : 'none';
   }
 
   bool get _faceCheckNotRequired {
@@ -252,111 +316,38 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     }
   }
 
-  /// Shows the selfie before it is sent. true = use it, false = retake, null = cancel.
-  Future<bool?> _reviewPhoto(List<int> bytes) {
-    return showDjSheet<bool>(
-      context,
-      builder: (sheetContext) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Happy with this photo?',
-            textAlign: TextAlign.center,
-            style: djDisplay(20, weight: 800),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Your whole face should be clear, in good light, with nothing covering it.',
-            textAlign: TextAlign.center,
-            style: dj(13, color: DJ.mute, height: 1.4),
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.all(Radius.elliptical(110, 140)),
-              child: Image.memory(
-                Uint8List.fromList(bytes),
-                width: 220,
-                height: 280,
-                fit: BoxFit.cover,
-                semanticLabel: 'Your selfie',
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          DjButton(
-            'Use this photo',
-            icon: Symbols.check_rounded,
-            onPressed: () => Navigator.pop(sheetContext, true),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: () => Navigator.pop(sheetContext, false),
-            icon: const Icon(Symbols.photo_camera_rounded),
-            label: const Text('Retake'),
-          ),
-        ],
-      ),
-    );
-  }
-
+  /// Our own front camera: a selfie, then 3 to 5 frames while the head turns (API 0.70).
   Future<void> _captureCameraAndSubmit() async {
-    XFile? photo;
-    List<int> bytes;
-    while (true) {
-      photo = await _picker.pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.front,
-        imageQuality: 82,
-        maxWidth: 1600,
-        maxHeight: 1600,
-      );
-      if (photo == null || !mounted) return;
-      bytes = await photo.readAsBytes();
-      if (!mounted) return;
-      final choice = await _reviewPhoto(bytes);
-      if (choice == true) break;
-      _deleteTemp(photo);
-      if (choice == null) return;
-    }
-    try {
-      if (bytes.length > 5 * 1024 * 1024) {
-        throw const FormatException(
-          'The camera image must be 5 MB or smaller.',
-        );
-      }
-      await _submit(
-        key: ApiClient.newKey(),
-        selfie: ApiFile(
-          'selfie',
-          photo.name.isEmpty ? 'face-check.jpg' : photo.name,
-          bytes,
-        ),
-      );
-    } finally {
-      _deleteTemp(photo);
-    }
+    final shot = await (widget.capture ?? openFaceCapture)(context);
+    if (shot == null || !mounted) return;
+    await _submit(
+      key: ApiClient.newKey(),
+      selfie: ApiFile('selfie', 'face-check.jpg', shot.selfie),
+      frames: [
+        for (final (i, f) in shot.frames.indexed)
+          ApiFile('liveness[]', 'frame$i.jpg', f),
+      ],
+    );
+    // The same photo can stand in for the registration selfie.
+    FaceCheckPhoto.keep(shot.selfie);
+    if (mounted) widget.onPhoto?.call(shot.selfie);
   }
 
-  void _deleteTemp(XFile photo) {
-    if (photo.path.isEmpty) return;
-    try {
-      File(photo.path).deleteSync();
-    } on FileSystemException {
-      // The picker may have removed the temporary file already.
-    }
-  }
-
-  Future<void> _submit({required String key, ApiFile? selfie}) async {
+  Future<void> _submit({
+    required String key,
+    ApiFile? selfie,
+    List<ApiFile> frames = const [],
+  }) async {
+    final api = context.read<DjobsApi>();
     final account = context.read<AccountStore>();
     final serverName = account.user?['name'];
     final accountNameMissing =
         serverName is! String || serverName.trim().isEmpty;
-    final response = await context.read<DjobsApi>().submitFaceCheck(
+    final response = await api.submitFaceCheck(
       purpose: widget.purpose,
       key: key,
       selfie: selfie,
+      frames: frames,
       ghanaCardNo: selfie != null && _ghanaCardNeeded
           ? _ghanaCard.text.trim().toUpperCase()
           : null,
@@ -370,6 +361,18 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
       _pendingAmazonSubmissionKey = null;
       _error = null;
     });
+    // Rarely the answer isn't ready yet: ask again every few seconds.
+    for (var i = 0; i < 10 && _faceCheckState == 'checking'; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!mounted) return;
+      try {
+        final next = _unwrap(await api.getFaceCheck());
+        if (!mounted) return;
+        setState(() => _status = next);
+      } on ApiException {
+        break;
+      }
+    }
     unawaited(HapticFeedback.lightImpact());
   }
 
@@ -724,7 +727,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                             const SizedBox(height: 12),
                           ],
                           Reveal(index: 1, child: const _Steps()),
-                          if (accountNameMissing || _ghanaCardNeeded) ...[
+                          if ((accountNameMissing && !_nameGiven) || (_ghanaCardNeeded && !_cardGiven)) ...[
                             const SizedBox(height: 12),
                             Reveal(
                               index: 2,
@@ -747,7 +750,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                                         ),
                                       ],
                                     ),
-                                    if (accountNameMissing)
+                                    if (accountNameMissing && !_nameGiven)
                                       DjField(
                                         label: 'Full name',
                                         helper: 'Enter the name on your account documents.',
@@ -765,7 +768,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                                           onChanged: (_) => setState(() {}),
                                         ),
                                       ),
-                                    if (_ghanaCardNeeded)
+                                    if (_ghanaCardNeeded && !_cardGiven)
                                       DjField(
                                         label: 'Ghana Card number',
                                         helper: 'Only needed when requested for this check.',
@@ -1100,8 +1103,8 @@ class _StepsState extends State<_Steps> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     const steps = [
-      (Symbols.center_focus_strong_rounded, 'Put your face in the oval'),
-      (Symbols.flare_rounded, 'Hold still while colours flash'),
+      (Symbols.center_focus_strong_rounded, 'Put your face in the oval and hold still'),
+      (Symbols.sync_alt_rounded, 'Slowly turn your head left and right'),
       (Symbols.verified_user_rounded, 'See your result right away'),
     ];
     final oval = AnimatedBuilder(
@@ -1174,11 +1177,11 @@ class _StepsState extends State<_Steps> with SingleTickerProviderStateMixin {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Symbols.warning_rounded, size: 18, color: DJ.goldInk),
+                Icon(Symbols.lightbulb_rounded, size: 18, color: DJ.goldInk),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'The check may flash coloured lights. If flashing lights affect you, ask someone to help.',
+                    'Good light on your face, no cap or sunglasses. Only the live camera is used, never your gallery.',
                     style: dj(12, color: DJ.goldInk, height: 1.4),
                   ),
                 ),
