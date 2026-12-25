@@ -3,6 +3,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
 import 'package:djobs/artisan/widgets/glass_tab_bar.dart';
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/shop/screens/catalogue.dart';
 import 'package:djobs/shop/screens/earnings.dart';
@@ -27,6 +28,11 @@ class _ShopShellState extends State<ShopShell> {
     final s = context.read<ShopStore>();
     _tab = s.products.isEmpty ? 1 : 0; // a new shop starts on Products
     s.openedHome();
+    if (s.live) {
+      final api = context.read<DjobsApi>();
+      s.loadOrders(api);
+      s.loadEarnings(api);
+    }
   }
 
   @override

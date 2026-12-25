@@ -399,6 +399,18 @@ class _PhoneSignInScreenState extends State<PhoneSignInScreen> with SingleTicker
           ],
         ),
       ),
+      const SizedBox(height: 10),
+      Reveal(
+        index: 4,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Symbols.smartphone_rounded, size: 17, color: DJ.mute),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Use your own phone number. It is how you get your D-JOBS ID and your jobs.', style: dj(13.5, color: DJ.mute, height: 1.4))),
+          ],
+        ),
+      ),
       if (widget.onDemo != null) ...[
         const SizedBox(height: 28),
         Reveal(

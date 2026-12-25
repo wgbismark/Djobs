@@ -155,9 +155,27 @@ class ShopPlanScreen extends StatelessWidget {
                         fee: pl.fee,
                         benefits: pl.benefits,
                         selected: (p.nextPlan ?? p.plan) == pl,
-                        onTap: () => s.changePlan(pl),
+                        onTap: s.live ? null : () => s.changePlan(pl),
                       ),
                     ),
+                  if (s.live)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(color: DJ.goldSoft, borderRadius: BorderRadius.circular(16)),
+                      child: Row(
+                        children: [
+                          Icon(Symbols.info_rounded, color: DJ.goldInk),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'You’re on ${p.plan.label}. Changing plan in the app is currently not available. Contact D-JOBS to change it.',
+                              style: dj(13.5, color: DJ.goldInk, weight: 650, height: 1.4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
                   Text(
                     p.nextPlan == null
                         ? 'You’re on ${p.plan.label}. If you pick another, it starts next month.'

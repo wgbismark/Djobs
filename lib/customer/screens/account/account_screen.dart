@@ -13,7 +13,6 @@ import 'package:djobs/customer/state/auth_store.dart';
 import 'package:djobs/customer/state/job_store.dart';
 import 'package:djobs/core/state/theme_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
-import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/customer/screens/onboarding/add_address_screen.dart';

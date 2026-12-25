@@ -8,7 +8,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/artisan/models/artisan_registration.dart';
 import 'package:djobs/artisan/state/session_store.dart';
+import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/core/api/api_client.dart';
 import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/ghana_phone.dart';
@@ -50,6 +52,12 @@ class _KycScreenState extends State<KycScreen> {
   bool _managerLoading = false, _managerChecked = false;
   List<Json> _others = const [];
   static const _spotKey = 'artisan_signup_spot';
+
+  /// "You are a partner manager" is shown once per account in this app session.
+  static final _pmNoticeShown = <String>{};
+
+  /// Tapped a face check or document before choosing where they are based.
+  bool _spotFirst = false;
 
   /// Tapped Continue with something missing: mark each missing field in red.
   bool _tried = false;
@@ -170,6 +178,42 @@ class _KycScreenState extends State<KycScreen> {
       });
       _findManager(LatLng(lat, lng));
     }, onError: (Object _) {});
+    if (!widget.resubmission) unawaited(_loadFaceState());
+  }
+
+  /// A face check already passed (or with a person) counts: nobody does it twice.
+  Future<void> _loadFaceState() async {
+    try {
+      final r = await context.read<DjobsApi>().getFaceCheck();
+      final d = r['data'] is Map ? r['data'] as Map : r;
+      final latest = d['latest'] is Map ? d['latest'] as Map : const {};
+      final st = d['state'] ?? latest['state'];
+      final needed = d['needed_for'];
+      final stillNeeded = needed is Map && needed['registration'] == true;
+      if (!mounted || stillNeeded || latest['retake'] == true) return;
+      if (const {'passed', 'approved', 'review'}.contains(st)) {
+        setState(() => _faceDone = true);
+      }
+    } on ApiException {
+      // Unknown: the face card stays, and sending asks for it if needed.
+    } catch (_) {}
+  }
+
+  /// Uploads come after the partner manager step: ask for the location first.
+  bool _needSpotFirst() {
+    if (widget.resubmission || _spot != null) return false;
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() => _spotFirst = true);
+    final c = _spotField.currentContext;
+    if (c != null) {
+      Scrollable.ensureVisible(
+        c,
+        alignment: .15,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    return true;
   }
 
   Future<void> _keepSpot(LatLng at, String? label) async {
@@ -189,12 +233,16 @@ class _KycScreenState extends State<KycScreen> {
 
   Future<void> _findManager(LatLng at) async {
     setState(() => _managerLoading = true);
+    final district = context.read<SessionStore>().me?.districtCode;
     try {
       final r = await context.read<DjobsApi>().closestPartnerManager(
         at.latitude,
         at.longitude,
+        district: district,
       );
       if (!mounted) return;
+      // A moved pin or another district while this was loading: that answer wins.
+      if (_spot != at) return;
       setState(() {
         _manager = r['data'] is Map
             ? Map<String, dynamic>.from(r['data'] as Map)
@@ -204,12 +252,56 @@ class _KycScreenState extends State<KycScreen> {
             if (o is Map) Map<String, dynamic>.from(o),
         ].take(2).toList();
         _managerChecked = true;
+        _managerLoading = false;
       });
+      final pm = r['you_are_a_partner_manager'] ??
+          (r['data'] is Map ? (r['data'] as Map)['you_are_a_partner_manager'] : null);
+      if (pm is Map) await _partnerManagerNotice(Map<String, dynamic>.from(pm));
     } on ApiException {
       // not on this server yet: say nothing
+    } catch (_) {
+      // an odd answer: the card says "Not assigned yet"
     } finally {
       if (mounted) setState(() => _managerLoading = false);
     }
+  }
+
+  /// The number signed in belongs to a partner manager: nobody approves themselves.
+  /// Continue carries on (the next partner manager gets it); Cancel goes home, nothing sent.
+  Future<void> _partnerManagerNotice(Json pm) async {
+    final id = context.read<SessionStore>().me?.id ?? '';
+    if (_pmNoticeShown.contains(id) || !mounted) return;
+    _pmNoticeShown.add(id);
+    String text(Object? v) => v is String ? v.trim() : '';
+    final title = text(pm['title']).isEmpty ? 'You are a partner manager' : text(pm['title']);
+    final message = text(pm['message']);
+    final go = await showDjSheet<bool>(
+      context,
+      builder: (sheet) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: PopIn(
+                child: IconTile(Symbols.badge_rounded, size: 58, bg: DJ.goldSoft, fg: DJ.goldDeep),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(title, textAlign: TextAlign.center, style: djDisplay(21, weight: 800)),
+            if (message.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center, style: dj(14, color: DJ.mute, height: 1.45)),
+            ],
+            const SizedBox(height: 18),
+            DjButton('Continue', icon: Symbols.arrow_forward_rounded, onPressed: () => Navigator.pop(sheet, true)),
+            const SizedBox(height: 8),
+            DjButton('Cancel', variant: BtnVariant.secondary, onPressed: () => Navigator.pop(sheet, false)),
+          ],
+        ),
+      ),
+    );
+    if (go == false && mounted) context.read<RoleStore>().clear();
   }
 
   Widget _managerCard() {
@@ -302,8 +394,8 @@ class _KycScreenState extends State<KycScreen> {
                 decoration: BoxDecoration(color: DJ.tealSoft, borderRadius: BorderRadius.circular(12)),
                 child: Text(
                   m == null
-                      ? 'D-JOBS assigns the partner manager closest to the place you marked. They approve your account.'
-                      : 'Picked for you from the place you marked on the map. They approve your account and you can see them later in your profile.',
+                      ? 'D-JOBS assigns the partner manager of your district (the closest office if your district has none yet). They approve your account.'
+                      : 'The partner manager of your district (or the closest office if your district has none). They approve your account and you can see them later in your profile.',
                   style: dj(12.5, color: DJ.teal, weight: 650, height: 1.35),
                 ),
               ),
@@ -351,7 +443,7 @@ class _KycScreenState extends State<KycScreen> {
 
   Widget _spotCard() {
     final at = _spot;
-    final missing = _showMissing && at == null;
+    final missing = (_showMissing || _spotFirst) && at == null;
     return DjField(
       key: _spotField,
       label: 'Where are you based?',
@@ -409,7 +501,9 @@ class _KycScreenState extends State<KycScreen> {
         ),
       ),
           if (missing)
-            _missingNote('Tap “Use my current location” so we can send you jobs nearby.'),
+            _missingNote(_spotFirst && !_showMissing
+                ? 'First tap “Use my current location”. Then add your face check and photos.'
+                : 'Tap “Use my current location” so we can send you jobs nearby.'),
         ],
       ),
     );
@@ -495,6 +589,7 @@ class _KycScreenState extends State<KycScreen> {
         (kind == 'proof_of_work' && _count(kind) >= 3)) {
       return;
     }
+    if (_needSpotFirst() || _managerLoading) return;
     final api = context.read<DjobsApi>();
     final source = await _chooseSource(kind);
     if (source == null || !mounted) return;
@@ -773,7 +868,44 @@ class _KycScreenState extends State<KycScreen> {
     );
   }
 
+  Future<void> _showTooEarly(String detail) => showDjSheet<void>(
+    context,
+    builder: (sheet) => SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: PopIn(child: IconTile(Symbols.event_busy_rounded, size: 58, bg: DJ.goldSoft, fg: DJ.goldDeep))),
+          const SizedBox(height: 12),
+          Text('Not yet', textAlign: TextAlign.center, style: djDisplay(22, weight: 800)),
+          const SizedBox(height: 8),
+          Text(detail, textAlign: TextAlign.center, style: dj(14, color: DJ.mute, height: 1.45)),
+          const SizedBox(height: 18),
+          DjButton('OK', onPressed: () => Navigator.pop(sheet)),
+        ],
+      ),
+    ),
+  );
+
+  /// Where the registration stands now (GET /artisans/me, else the account's answer).
+  static Future<void> _reloadStatus(DjobsApi api, SessionStore session) async {
+    try {
+      final r = await api.getMyArtisanProfile();
+      final a = r['artisan'];
+      if (a is Map && session.me != null) session.updateFromServerProfile(Map<String, dynamic>.from(a));
+    } on ApiException catch (e) {
+      if (e.status != 404) return;
+      try {
+        final u = (await api.getMe())['user'];
+        if (u is Map) session.applyAccountRegistration(Map<String, dynamic>.from(u));
+      } on ApiException {
+        // offline: the next refresh picks it up
+      }
+    } catch (_) {}
+  }
+
   Future<bool> _doFaceCheck({ApiException? fromError, bool auto = false}) async {
+    if (fromError == null && (_needSpotFirst() || _managerLoading)) return false;
     final card = _card.text.trim().toUpperCase();
     final ok = await openFaceCheck(
       context,
@@ -782,6 +914,9 @@ class _KycScreenState extends State<KycScreen> {
       fullName: _name.text.trim(),
       ghanaCardNo: _cardOk ? card : null,
       onPhoto: _useFacePhoto,
+      onGhanaCard: (c) {
+        if (mounted && !_cardOk) setState(() => _card.text = GhanaCardFormatter.format(c));
+      },
       autoContinue: auto,
     );
     if (ok && mounted) {
@@ -885,13 +1020,7 @@ class _KycScreenState extends State<KycScreen> {
             if (_spotLabel != null && _spotLabel!.isNotEmpty)
               'address': _spotLabel,
           },
-        }, key: _submissionKey).catchError((Object e) async {
-          if (e is! ApiException || e.status != 409 || me.kycStatus != 'rejected') throw e;
-          return api.resubmitKyc(
-            _documents.map((document) => document.id).toList(),
-            key: ApiClient.newKey(),
-          );
-        });
+        }, key: _submissionKey);
       }
 
       final artisan = response['artisan'];
@@ -903,8 +1032,11 @@ class _KycScreenState extends State<KycScreen> {
       session.updateFromServerProfile(
         Map<String, dynamic>.from(artisan),
         ghanaCard: widget.resubmission ? null : _card.text.trim().toUpperCase(),
+        fresh: true,
       );
       _submissionKey = null;
+      // The server's own words for the new state (title, message, next step).
+      unawaited(_reloadStatus(api, session));
       FaceCheckPhoto.clear();
       if (!widget.resubmission)
         const FlutterSecureStorage()
@@ -916,6 +1048,13 @@ class _KycScreenState extends State<KycScreen> {
     } on ApiException catch (e) {
       if (e.status >= 400 && e.status < 500) {
         _submissionKey = null;
+      }
+      // Registering again too early (or already registered): say when, then show where it stands.
+      if (e.status == 409 && !widget.resubmission && !(e.code ?? '').toUpperCase().contains('IDEMPOTEN') && mounted) {
+        setState(() => _busy = false);
+        await _showTooEarly(e.message);
+        if (mounted) await _reloadStatus(context.read<DjobsApi>(), context.read<SessionStore>());
+        return;
       }
       // The server still wants a photo of the person (e.g. "Add one photo of yourself, taken
       // now."): with no selfie sent, any refusal of the documents brings the Selfie card back.
@@ -1012,8 +1151,11 @@ class _KycScreenState extends State<KycScreen> {
                   const SizedBox(height: 8),
                   Text(
                     widget.resubmission
-                        ? (me.kycInfoRequest ??
-                              'Upload the documents requested by our verification team.')
+                        ? (me.registration?.nextStep == ArtisanRegistration.sendMore &&
+                                  me.registration!.message.isNotEmpty
+                              ? me.registration!.message
+                              : me.kycInfoRequest ??
+                                    'Upload the documents requested by our verification team.')
                         : 'Enter your Ghana Card number, take a selfie and add proof of your work. Our team reviews it before you go live.',
                     style: leadStyle,
                   ),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:djobs/artisan/models/artisan_registration.dart';
 import 'package:djobs/artisan/models/registration_options.dart' show tradeName;
 import 'package:djobs/artisan/models/trade_pick.dart';
 import 'package:djobs/core/api/api_client.dart';
@@ -53,6 +54,9 @@ class ArtisanProfile {
   String? partnerManagerChangeAllowedFrom;
   String? photoUrl;
   Map<String, dynamic>? photoChange;
+
+  /// Where the registration stands, in the server's words (null on older servers).
+  ArtisanRegistration? registration;
   Verification verification;
   double? rating;
   int? jobsDone;
@@ -248,8 +252,14 @@ class SessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateFromServerProfile(Json profile, {String? ghanaCard}) {
+  /// [fresh]: just sent, so an older registration answer no longer applies.
+  void updateFromServerProfile(Json profile, {String? ghanaCard, bool fresh = false}) {
     final m = me!;
+    if (profile.containsKey('registration')) {
+      m.registration = ArtisanRegistration.parse(profile['registration'], registerAgain: profile['register_again']);
+    } else if (fresh) {
+      m.registration = null;
+    }
     final categoryCodes =
         (profile['categories'] as List?)?.whereType<String>().toList() ??
         const <String>[];
@@ -320,7 +330,7 @@ class SessionStore extends ChangeNotifier {
       ..photoChange = profile['photo_change'] is Map
           ? Map<String, dynamic>.from(profile['photo_change'] as Map)
           : null
-      ..verification = _verification(status, kycStatus);
+      ..verification = _verification(status, kycStatus, m.registration);
     if (ghanaCard != null) m.ghanaCard = ghanaCard;
     notifyListeners();
   }
@@ -385,6 +395,12 @@ class SessionStore extends ChangeNotifier {
       regId: (p?['registry_id'] as String?) ?? '',
       verification: p == null ? Verification.none : Verification.profileDone,
     );
+    // Signed-in answers carry the registration too: someone who registered never sees the form again.
+    final fromAccount = ArtisanRegistration.parse(u['artisan_registration']);
+    me!.registration = fromAccount;
+    if (p == null && fromAccount != null) {
+      me!.verification = fromAccount.approved ? Verification.verified : Verification.submitted;
+    }
     if (p != null) {
       updateFromServerProfile(p);
     } else {
@@ -459,14 +475,24 @@ class SessionStore extends ChangeNotifier {
         .toList();
   }
 
-  static Verification _verification(String? status, String? kycStatus) {
-    if (status == 'active') {
-      return Verification.verified;
+  /// Registered artisans never go back to the form on their own: only "Register again" does that.
+  static Verification _verification(String? status, String? kycStatus, ArtisanRegistration? registration) {
+    if (registration != null) {
+      return registration.approved ? Verification.verified : Verification.submitted;
     }
-    if (status == 'under_review' || status == 'rejected' || kycStatus != null) {
-      return Verification.submitted;
-    }
-    return Verification.profileDone;
+    if (status == 'active') return Verification.verified;
+    return Verification.submitted;
+  }
+
+  /// GET /me (or sign-in) said where the registration stands; used when GET /artisans/me has nothing.
+  void applyAccountRegistration(Json user) {
+    final m = me;
+    final r = ArtisanRegistration.parse(user['artisan_registration']);
+    if (m == null || r == null) return;
+    m
+      ..registration = r
+      ..verification = r.approved ? Verification.verified : Verification.submitted;
+    notifyListeners();
   }
 
   static String _tradeName(String code) => tradeName(code);

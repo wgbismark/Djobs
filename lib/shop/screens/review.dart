@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/artisan/widgets/auth_widgets.dart' show ErrorBanner;
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
@@ -9,8 +11,30 @@ import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/shop/state/shop_store.dart';
 
 /// Waiting for two different staff to verify the shop.
-class ShopReviewScreen extends StatelessWidget {
+class ShopReviewScreen extends StatefulWidget {
   const ShopReviewScreen({super.key});
+
+  @override
+  State<ShopReviewScreen> createState() => _ShopReviewScreenState();
+}
+
+class _ShopReviewScreenState extends State<ShopReviewScreen> {
+  bool _refreshing = false;
+  String? _error;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() {
+      _refreshing = true;
+      _error = null;
+    });
+    final err = await context.read<ShopStore>().reload(context.read<DjobsApi>());
+    if (!mounted) return;
+    setState(() {
+      _refreshing = false;
+      _error = err;
+    });
+  }
 
   static const _steps = [
     ('Application received', 'Your documents are with us.'),
@@ -22,6 +46,20 @@ class ShopReviewScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<ShopStore>();
     final done = s.stage == ShopStage.submitted ? 1 : 2;
+    final p = s.profile;
+    final refused = s.live && (p.status == 'rejected' || p.verification == 'rejected');
+    final suspended = s.live && p.status == 'suspended';
+    final asked = s.live && p.verification == 'info_requested';
+    final title = suspended
+        ? 'Shop paused'
+        : refused
+        ? 'Not approved'
+        : asked
+        ? 'One more thing is needed'
+        : 'Application sent';
+    final sub = suspended || refused || asked
+        ? (p.reason ?? 'Contact D-JOBS support to know more.')
+        : 'We’ll text you as soon as ${p.name} can start selling.';
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -30,15 +68,31 @@ class ShopReviewScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
                 children: [
-                  const Center(child: SuccessMark(size: 140)),
+                  Center(
+                    child: suspended || refused || asked
+                        ? PopIn(
+                            child: IconTile(
+                              asked ? Symbols.edit_note_rounded : Symbols.block_rounded,
+                              size: 110,
+                              radius: 36,
+                              bg: asked ? DJ.goldSoft : DJ.redSoft,
+                              fg: asked ? DJ.goldDeep : DJ.red,
+                            ),
+                          )
+                        : const SuccessMark(size: 140),
+                  ),
                   const SizedBox(height: 14),
-                  Text('Application sent', textAlign: TextAlign.center, style: djDisplay(30)),
+                  Text(title, textAlign: TextAlign.center, style: djDisplay(30)),
                   const SizedBox(height: 8),
                   Text(
-                    'We’ll text you as soon as ${s.profile.name} can start selling.',
+                    sub,
                     textAlign: TextAlign.center,
                     style: dj(15.5, color: DJ.mute, height: 1.5),
                   ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    ErrorBanner(_error!),
+                  ],
                   const SizedBox(height: 32),
                   for (final (i, st) in _steps.indexed)
                     Reveal(
@@ -97,11 +151,20 @@ class ShopReviewScreen extends StatelessWidget {
             FooterBar(
               child: Column(
                 children: [
-                  DjButton(
-                    done == 1 ? 'Demo: pass the first check' : 'Demo: pass the second check',
-                    variant: BtnVariant.gold,
-                    onPressed: s.simApprove,
-                  ),
+                  if (s.live)
+                    DjButton(
+                      'Refresh status',
+                      icon: Symbols.refresh_rounded,
+                      variant: BtnVariant.gold,
+                      loading: _refreshing,
+                      onPressed: _refreshing ? null : _refresh,
+                    )
+                  else
+                    DjButton(
+                      done == 1 ? 'Demo: pass the first check' : 'Demo: pass the second check',
+                      variant: BtnVariant.gold,
+                      onPressed: s.simApprove,
+                    ),
                   const SizedBox(height: 8),
                   DjButton('Use D-JOBS as someone else', variant: BtnVariant.ghost, height: 46, onPressed: () => context.read<RoleStore>().clear()),
                 ],

@@ -89,6 +89,7 @@ Future<bool> openFaceCheck(
   String? fullName,
   String? ghanaCardNo,
   ValueChanged<List<int>>? onPhoto,
+  ValueChanged<String>? onGhanaCard,
   bool autoContinue = false,
 }) async {
   final result = await Navigator.of(context).push<bool>(
@@ -99,6 +100,7 @@ Future<bool> openFaceCheck(
         fullName: fullName,
         ghanaCardNo: ghanaCardNo,
         onPhoto: onPhoto,
+        onGhanaCard: onGhanaCard,
         autoContinue: autoContinue,
       ),
     ),
@@ -165,6 +167,7 @@ class FaceCheckScreen extends StatefulWidget {
     this.fullName,
     this.ghanaCardNo,
     this.onPhoto,
+    this.onGhanaCard,
     this.autoContinue = false,
   });
 
@@ -172,6 +175,9 @@ class FaceCheckScreen extends StatefulWidget {
   final ApiException? initialError;
   final String? fullName, ghanaCardNo;
   final ValueChanged<List<int>>? onPhoto;
+
+  /// The Ghana Card number sent with the check (when the server asked for it), so the form can use it.
+  final ValueChanged<String>? onGhanaCard;
   final bool autoContinue;
   /// Opens the camera (tests pass their own).
   final FaceCaptureLauncher? capture;
@@ -278,6 +284,13 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     return neededFor is Map && neededFor[widget.purpose] == false;
   }
 
+  Map<String, dynamic>? get _latest => _status['latest'] is Map
+      ? Map<String, dynamic>.from(_status['latest'] as Map)
+      : null;
+
+  /// The last picture couldn't be used (dark, blurred, no face…): it didn't use up a try.
+  bool get _retake => _latest?['retake'] == true;
+
   bool get _cardValid =>
       RegExp(r'^GHA-\d{9}-\d$').hasMatch(_ghanaCard.text.trim().toUpperCase());
 
@@ -332,7 +345,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     // registration selfie; a refused try never does.
     const accepted = {'passed', 'approved', 'review', 'checking'};
     if (!mounted) return;
-    if (accepted.contains(_faceCheckState)) {
+    if (accepted.contains(_faceCheckState) && !_retake) {
       FaceCheckPhoto.keep(shot.selfie);
       widget.onPhoto?.call(shot.selfie);
     } else {
@@ -368,6 +381,9 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
       _pendingAmazonSubmissionKey = null;
       _error = null;
     });
+    if (selfie != null && _ghanaCardNeeded && _cardValid) {
+      widget.onGhanaCard?.call(_ghanaCard.text.trim().toUpperCase());
+    }
     // Rarely the answer isn't ready yet: ask again every few seconds.
     for (var i = 0; i < 10 && _faceCheckState == 'checking'; i++) {
       await Future<void>.delayed(const Duration(seconds: 3));
@@ -380,7 +396,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         break;
       }
     }
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(_retake ? HapticFeedback.mediumImpact() : HapticFeedback.lightImpact());
   }
 
   Future<void> _launchAmazon({
@@ -550,6 +566,29 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
     }
   }
 
+  static String _problemTitle(Object? problem) => switch (problem) {
+    'no_face' => 'We couldn’t see your face',
+    'too_dark' => 'The picture is too dark',
+    'too_bright' => 'The picture is too bright',
+    'blurry' => 'The picture is blurred',
+    'too_small' => 'Come a little closer',
+    'cut_off' => 'Your face is cut off',
+    'many_faces' => 'Only you in the picture',
+    'moved_away' => 'Stay in front of the camera',
+    _ => 'Let’s take that again',
+  };
+
+  static IconData _problemIcon(Object? problem) => switch (problem) {
+    'too_dark' => Symbols.dark_mode_rounded,
+    'too_bright' => Symbols.light_mode_rounded,
+    'blurry' => Symbols.blur_on_rounded,
+    'too_small' => Symbols.zoom_in_rounded,
+    'cut_off' => Symbols.crop_free_rounded,
+    'many_faces' => Symbols.group_rounded,
+    'moved_away' => Symbols.directions_walk_rounded,
+    _ => Symbols.face_rounded,
+  };
+
   String _purposeTitle() => switch (widget.purpose) {
     FaceCheckPurpose.registration => 'Verify your registration',
     FaceCheckPurpose.booking => 'Verify before booking',
@@ -565,15 +604,17 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
         ? Map<String, dynamic>.from(_status['latest'] as Map)
         : null;
     final latestMessage = latest?['message'] as String?;
-    final triesLeft = (_status['tries_left'] as num?)?.toInt();
     final review = state == 'review' || state == 'checking';
     final passed = state == 'passed' || state == 'approved';
     final notRequired = _faceCheckNotRequired || _sessionClosed;
-    final rejected = state == 'rejected' && !_demanded;
+    // A picture that couldn't be used: show its message and take another, no "tries left".
+    final retake = _retake && !review && !passed;
+    final triesLeft = retake ? null : (_status['tries_left'] as num?)?.toInt();
+    final rejected = state == 'rejected' && !_demanded && !retake;
     final askedAgain = state == 'asked';
     final canRetryFailed =
-        state == 'failed' && (triesLeft == null || triesLeft > 0);
-    final noTriesLeft = state == 'failed' && triesLeft == 0;
+        retake || (state == 'failed' && (triesLeft == null || triesLeft > 0));
+    final noTriesLeft = state == 'failed' && triesLeft == 0 && !retake;
     final registrationReview =
         review && widget.purpose == FaceCheckPurpose.registration;
     final canContinue = passed || notRequired || registrationReview;
@@ -609,6 +650,13 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
             subtitle: state == 'checking'
                 ? 'This takes a few seconds.'
                 : 'We’ll send you an SMS when it’s done.',
+          )
+        : retake && !notRequired
+        ? _Hero(
+            icon: _problemIcon(latest?['problem']),
+            color: DJ.gold,
+            title: _problemTitle(latest?['problem']),
+            subtitle: 'This picture didn’t count. Take another one.',
           )
         : rejected && !notRequired
         ? _Hero(
@@ -727,15 +775,16 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                             Reveal(
                               index: 1,
                               child: _StatusCard(
+                                key: ValueKey('last-$latestMessage'),
                                 color: DJ.gold,
-                                icon: Symbols.refresh_rounded,
-                                label: askedAgain ? 'Why again' : 'Last result',
+                                icon: retake ? _problemIcon(latest?['problem']) : Symbols.refresh_rounded,
+                                label: retake ? 'What to fix' : askedAgain ? 'Why again' : 'Last result',
                                 message: latestMessage,
                               ),
                             ),
                             const SizedBox(height: 12),
                           ],
-                          Reveal(index: 1, child: const _Steps()),
+                          if (!(retake && _consent)) Reveal(index: 1, child: const _Steps()),
                           if ((accountNameMissing && !_nameGiven) || (_ghanaCardNeeded && !_cardGiven)) ...[
                             const SizedBox(height: 12),
                             Reveal(
@@ -806,6 +855,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                               ),
                             ),
                           ],
+                          if (!(retake && _consent)) ...[
                           const SizedBox(height: 12),
                           Reveal(
                             index: 3,
@@ -837,6 +887,7 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                               ),
                             ),
                           ),
+                          ],
                           if (triesLeft != null) ...[
                             const SizedBox(height: 10),
                             Text(
@@ -877,6 +928,8 @@ class _FaceCheckScreenState extends State<FaceCheckScreen> {
                             : 'Start face check',
                         icon: _pendingAmazonSubmissionKey != null
                             ? Symbols.refresh_rounded
+                            : retake
+                            ? Symbols.photo_camera_rounded
                             : Symbols.face_rounded,
                         loading: _sending,
                         onPressed:
@@ -999,6 +1052,7 @@ class _Hero extends StatelessWidget {
 
 class _StatusCard extends StatelessWidget {
   const _StatusCard({
+    super.key,
     required this.color,
     required this.icon,
     required this.label,

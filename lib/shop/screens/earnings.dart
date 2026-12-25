@@ -5,10 +5,12 @@ import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/data/rules.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/shop/screens/live_state.dart';
 import 'package:djobs/shop/state/shop_store.dart';
 
 class ShopEarningsScreen extends StatefulWidget {
@@ -40,13 +42,22 @@ class _ShopEarningsScreenState extends State<ShopEarningsScreen> {
     final number = s.profile.momo.replaceAll(RegExp(r'\D'), '');
     final masked = number.length >= 4 ? '•••• ${number.substring(number.length - 4)}' : '';
     final soft = DJ.cream.withValues(alpha: .75);
+    Future<void> reload() => s.loadEarnings(context.read<DjobsApi>());
+    final waiting = s.live && s.earningsState != Live.ready;
     return SafeArea(
       bottom: false,
-      child: ListView(
+      child: RefreshIndicator(
+        color: DJ.teal,
+        onRefresh: s.live ? reload : () async {},
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
         children: [
           Text('Earnings', style: djDisplay(32)),
           const SizedBox(height: 16),
+          if (waiting)
+            LiveStateView(state: s.earningsState, what: 'Earnings', error: s.earningsError, onRetry: reload)
+          else ...[
           Reveal(
             child: Container(
               padding: const EdgeInsets.all(22),
@@ -87,7 +98,10 @@ class _ShopEarningsScreenState extends State<ShopEarningsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text('Next payout at ${DateFormat('HH:mm').format(next)}', style: dj(16, weight: 750, color: DJ.cream)),
-                            Text('In ${left.inHours} h ${left.inMinutes % 60} min, to ${s.profile.network} $masked', style: dj(13, color: soft, height: 1.4)),
+                            Text(
+                              s.payoutSchedule ?? 'In ${left.inHours} h ${left.inMinutes % 60} min, to ${s.profile.network} $masked',
+                              style: dj(13, color: soft, height: 1.4),
+                            ),
                           ],
                         ),
                       ),
@@ -141,7 +155,9 @@ class _ShopEarningsScreenState extends State<ShopEarningsScreen> {
                 ),
               ),
             ),
+          ],
         ],
+      ),
       ),
     );
   }

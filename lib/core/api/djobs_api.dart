@@ -125,10 +125,16 @@ class DjobsApi {
       );
 
   // ───── joining as an artisan ─────
-  /// The partner manager closest to [lat]/[lng]: they approve the artisan. data is null if none yet.
-  Future<Json> closestPartnerManager(double lat, double lng) => c.post(
+  /// The partner manager of [district] (else the closest office to [lat]/[lng]): they approve
+  /// the artisan. data is null if none yet; you_are_a_partner_manager is set when the number
+  /// signed in belongs to a partner manager.
+  Future<Json> closestPartnerManager(double lat, double lng, {String? district}) => c.post(
     '/artisans/closest-partner-manager',
-    body: {'lat': lat, 'lng': lng},
+    body: {
+      'lat': lat,
+      'lng': lng,
+      if (district != null && district.isNotEmpty) 'district': district,
+    },
   );
   Future<Json> checkPartnerCode(String partnerCode) =>
       c.post('/artisans/partner-code', body: {'partner_code': partnerCode});

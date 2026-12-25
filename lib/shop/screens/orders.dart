@@ -4,11 +4,13 @@ import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/data/models.dart';
 import 'package:djobs/core/data/rules.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/shop/screens/live_state.dart';
 import 'package:djobs/shop/screens/shell.dart';
 import 'package:djobs/shop/state/shop_store.dart';
 
@@ -39,14 +41,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<ShopStore>();
+    final waiting = s.live && s.ordersState != Live.ready;
     final list = _view == 0 ? s.openOrders : s.doneOrders;
     final pack = s.orders.where((o) => o.toPack).length;
     final due = s.orders.where((o) => o.status == MatStatus.confirmed).fold<double>(0, (a, o) => a + o.total);
-    final headline = due > 0 ? '${cedi(due)} on its way' : (pack == 0 ? 'Nothing to pack' : '$pack order${pack == 1 ? '' : 's'} to pack');
+    final headline = waiting
+        ? 'Your orders'
+        : due > 0 ? '${cedi(due)} on its way' : (pack == 0 ? 'Nothing to pack' : '$pack order${pack == 1 ? '' : 's'} to pack');
     final low = s.lowStock.length;
+    Future<void> reload() => s.loadOrders(context.read<DjobsApi>());
     return SafeArea(
       bottom: false,
-      child: ListView(
+      child: RefreshIndicator(
+        color: DJ.teal,
+        onRefresh: s.live ? reload : () async {},
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 130),
         children: [
           Text(s.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: dj(14, weight: 650, color: DJ.mute)),
@@ -84,14 +94,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
             onChanged: (i) => setState(() => _view = i),
           ),
           const SizedBox(height: 16),
-          if (list.isEmpty) _Empty(paid: _view == 1),
-          for (final (i, o) in list.indexed)
-            Reveal(
-              key: ValueKey('$_view${o.ref}'),
-              index: i,
-              child: _OrderCard(o: o),
-            ),
+          if (waiting)
+            LiveStateView(state: s.ordersState, what: 'Orders', error: s.ordersError, onRetry: reload)
+          else ...[
+            if (list.isEmpty) _Empty(paid: _view == 1),
+            for (final (i, o) in list.indexed)
+              Reveal(
+                key: ValueKey('$_view${o.ref}'),
+                index: i,
+                child: _OrderCard(o: o),
+              ),
+          ],
         ],
+      ),
       ),
     );
   }

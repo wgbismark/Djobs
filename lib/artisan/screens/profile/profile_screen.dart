@@ -30,9 +30,12 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = context.watch<SessionStore>().me;
     if (me == null) return const Scaffold();
-    final card = me.ghanaCard.isEmpty
-        ? '—'
-        : '${me.ghanaCard.substring(0, 6)}•••••-${me.ghanaCard.substring(me.ghanaCard.length - 1)}';
+    // Only a full GHA-#########-# is masked; anything shorter (or nothing) shows a dash.
+    final g = me.ghanaCard.trim().toUpperCase();
+    final card = RegExp(r'^GHA-\d{9}-\d$').hasMatch(g)
+        ? '${g.substring(0, 6)}•••••-${g.substring(g.length - 1)}'
+        : '—';
+    String or(String v) => v.trim().isEmpty ? '—' : v;
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -78,7 +81,7 @@ class ProfileScreen extends StatelessWidget {
               DjCard(
                 child: Column(
                   children: [
-                    MoneyRow('Registry ID', me.regId),
+                    MoneyRow('Registry ID', or(me.regId)),
                     MoneyRow(
                       me.trades.length > 1 ? 'Services' : 'Service',
                       me.trades.isEmpty
@@ -86,8 +89,11 @@ class ProfileScreen extends StatelessWidget {
                           : me.trades.map((t) => t.name).join(', '),
                     ),
                     MoneyRow('Ghana Card', card),
-                    MoneyRow('Service areas', me.areas.take(3).join(', ')),
-                    MoneyRow('Experience', '${me.years} years'),
+                    MoneyRow(
+                      'Service areas',
+                      or(me.areas.take(3).join(', ') + (me.areas.length > 3 ? ' +${me.areas.length - 3}' : '')),
+                    ),
+                    MoneyRow('Experience', '${me.years} year${me.years == 1 ? '' : 's'}'),
                     if (me.partnerManagerName.isNotEmpty)
                       MoneyRow(
                         'Partner manager',

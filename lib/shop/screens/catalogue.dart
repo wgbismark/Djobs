@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/artisan/widgets/auth_widgets.dart' show ErrorBanner;
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/data/rules.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
@@ -114,6 +116,13 @@ class ProductIcon extends StatelessWidget {
 class _ProductCard extends StatelessWidget {
   const _ProductCard({required this.p});
   final ShopProduct p;
+
+  static Future<void> _stock(BuildContext context, ShopStore s, ShopProduct p, int v) async {
+    if (!s.live) return s.setStock(p, v);
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await s.setStockLive(context.read<DjobsApi>(), p, v);
+    if (err != null) messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(err)));
+  }
   @override
   Widget build(BuildContext context) {
     final s = context.read<ShopStore>();
@@ -165,7 +174,7 @@ class _ProductCard extends StatelessWidget {
                         iconSize: 20,
                         color: less ? DJ.navy : DJ.faint,
                         // A no-op keeps a tap here from opening the product.
-                        onTap: () => less ? s.setStock(p, p.stock - 1) : null,
+                        onTap: () => less ? _stock(context, s, p, p.stock - 1) : null,
                       ),
                     ),
                     SizedBox(
@@ -176,7 +185,7 @@ class _ProductCard extends StatelessWidget {
                     ),
                     Semantics(
                       label: 'One more',
-                      child: IconBtn(Symbols.add_rounded, iconSize: 20, onTap: () => s.setStock(p, p.stock + 1)),
+                      child: IconBtn(Symbols.add_rounded, iconSize: 20, onTap: () => _stock(context, s, p, p.stock + 1)),
                     ),
                   ],
                 ),
@@ -205,6 +214,7 @@ class _ProductScreenState extends State<ProductScreen> {
   late final _desc = TextEditingController(text: _p?.description);
   late String _cat = _p?.category ?? context.read<ShopStore>().profile.category;
   late bool _active = _p?.active ?? true;
+  bool _saving = false;
 
   double get _pv => double.tryParse(_price.text) ?? 0;
   int get _sv => int.tryParse(_stock.text) ?? -1;
@@ -218,8 +228,9 @@ class _ProductScreenState extends State<ProductScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final s = context.read<ShopStore>();
+    if (s.live) return _saveLive(s);
     final p = _p ?? ShopProduct(id: s.newId(), name: '', category: _cat, unit: '', price: 0, stock: 0, active: _active);
     final err = (_p == null ? null : s.setActive(p, _active)) ??
         s.saveProduct(
@@ -232,6 +243,34 @@ class _ProductScreenState extends State<ProductScreen> {
             ..description = _desc.text.trim(),
         );
     if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(err)));
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    Navigator.pop(context);
+  }
+
+  /// Signed in: the server keeps the product; nothing changes here unless it says yes.
+  Future<void> _saveLive(ShopStore s) async {
+    FocusScope.of(context).unfocus();
+    final base = _p;
+    final draft = ShopProduct(
+      id: base?.id ?? '',
+      name: _name.text.trim(),
+      category: _cat,
+      unit: _unit.text.trim(),
+      price: r2(_pv),
+      stock: _sv,
+      reserved: base?.reserved ?? 0,
+      description: _desc.text.trim(),
+      active: _active,
+    );
+    setState(() => _saving = true);
+    final err = await s.saveLive(context.read<DjobsApi>(), draft, isNew: base == null);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (err != null) {
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(err)));
       return;
     }
@@ -333,7 +372,7 @@ class _ProductScreenState extends State<ProductScreen> {
                 ],
               ),
             ),
-            FooterBar(child: DjButton(_p == null ? 'Add product' : 'Save changes', onPressed: _ok ? _save : null)),
+            FooterBar(child: DjButton(_p == null ? 'Add product' : 'Save changes', loading: _saving, onPressed: _ok && !_saving ? _save : null)),
           ],
         ),
       ),
@@ -357,6 +396,8 @@ class _ImportScreenState extends State<ImportScreen> {
   final _text = TextEditingController();
   CsvResult? _result;
   int? _published;
+  bool _sending = false;
+  String? _serverError;
 
   @override
   void dispose() {
@@ -415,19 +456,29 @@ class _ImportScreenState extends State<ImportScreen> {
                     minLines: 6,
                     maxLines: 12,
                     hint: 'Gate valve,plumbing,75,18,piece',
-                    onChanged: (_) => setState(() => _result = null),
-                  ),
-                  const SizedBox(height: 10),
-                  DjButton(
-                    'Try an example',
-                    variant: BtnVariant.ghost,
-                    height: 44,
-                    onPressed: () => setState(() {
-                      _text.text = _sample;
+                    onChanged: (_) => setState(() {
                       _result = null;
+                      _serverError = null;
                     }),
                   ),
                   const SizedBox(height: 10),
+                  // The demo shop can fill in example rows; a real shop only adds its own.
+                  if (!context.read<ShopStore>().live) ...[
+                    DjButton(
+                      'Try an example',
+                      variant: BtnVariant.ghost,
+                      height: 44,
+                      onPressed: () => setState(() {
+                        _text.text = _sample;
+                        _result = null;
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_serverError != null) ...[
+                    ErrorBanner(_serverError!),
+                    const SizedBox(height: 10),
+                  ],
                   if (r != null)
                     for (final (i, e) in r.errors.indexed)
                       Reveal(
@@ -472,11 +523,32 @@ class _ImportScreenState extends State<ImportScreen> {
                   ? DjButton(
                       'Add ${r.rows.length} product${r.rows.length == 1 ? '' : 's'}',
                       variant: BtnVariant.gold,
-                      onPressed: () {
-                        context.read<ShopStore>().publish(r.rows);
-                        HapticFeedback.mediumImpact();
-                        setState(() => _published = r.rows.length);
-                      },
+                      loading: _sending,
+                      onPressed: _sending
+                          ? null
+                          : () async {
+                              final s = context.read<ShopStore>();
+                              if (!s.live) {
+                                s.publish(r.rows);
+                                HapticFeedback.mediumImpact();
+                                setState(() => _published = r.rows.length);
+                                return;
+                              }
+                              setState(() {
+                                _sending = true;
+                                _serverError = null;
+                              });
+                              final (n, err) = await s.importLive(context.read<DjobsApi>(), _text.text);
+                              if (!mounted) return;
+                              setState(() => _sending = false);
+                              if (err != null) {
+                                HapticFeedback.heavyImpact();
+                                setState(() => _serverError = err);
+                                return;
+                              }
+                              HapticFeedback.mediumImpact();
+                              setState(() => _published = n);
+                            },
                     )
                   : DjButton('Check my rows', onPressed: _text.text.trim().isEmpty ? null : _check),
             ),

@@ -515,6 +515,53 @@ void main() {
       );
     });
   }
+  testWidgets('a picture that could not be used: its message, Try again, no tries left', (tester) async {
+    await _show(tester, {
+      'state': 'failed',
+      'tries_left': 2,
+      'latest': {
+        'retake': true,
+        'problem': 'too_dark',
+        'message': 'Your picture is too dark. Turn on a light and try again.',
+      },
+    });
+    expect(find.text('The picture is too dark'), findsOneWidget);
+    expect(find.text('Your picture is too dark. Turn on a light and try again.'), findsOneWidget);
+    expect(find.textContaining('tries left'), findsNothing);
+    expect(find.textContaining('try left'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('No tries left'), findsNothing);
+  });
+
+  testWidgets('retake after a try: Try again opens the camera straight away', (tester) async {
+    final capture = _Capture(
+      FaceCapture(Uint8List.fromList([1, 2, 3]), [
+        Uint8List.fromList([4]),
+        Uint8List.fromList([5]),
+        Uint8List.fromList([6]),
+      ]),
+    );
+    final api = await _show(
+      tester,
+      {'state': 'none'},
+      capture: capture,
+      submission: {
+        'state': 'failed',
+        'latest': {'retake': true, 'problem': 'no_face', 'message': 'We could not see a face.'},
+      },
+    );
+    await _consentAndStart(tester, 'Start face check');
+    expect(capture.calls, 1);
+    expect(find.text('We could not see a face.'), findsOneWidget);
+    expect(find.text('We couldn’t see your face'), findsOneWidget);
+    // Consent was given a moment ago: no checkbox again, straight to the camera.
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.tap(find.text('Try again'));
+    await _settle(tester);
+    expect(capture.calls, 2);
+    expect(api.submissions, 2);
+  });
 }
 
 /// The intro oval pulses forever, so wait a fixed time instead of "until still".

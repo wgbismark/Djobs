@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'package:djobs/core/api/api_client.dart';
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/data/models.dart';
 import 'package:djobs/core/data/rules.dart';
 
@@ -35,6 +38,11 @@ class ShopProfile {
   ShopPlan plan;
   ShopPlan? nextPlan;
   String? code;
+
+  /// From GET /shops/me: status (pending, active, rejected, suspended), verification
+  /// (submitted, info_requested, maker_approved, approved, rejected) and the server's reason.
+  String status = '', verification = '';
+  String? reason;
   ShopProfile({
     this.name = '',
     this.category = 'plumbing',
@@ -125,9 +133,19 @@ class CsvResult {
   const CsvResult(this.rows, this.errors);
 }
 
-/// The shop side. Mirrors the API's /shops/me endpoints; everything marked SIM
-/// stands in for the backend.
+/// Loading something from the server: not yet, loading, there, not offered by the server, failed.
+enum Live { idle, loading, ready, unavailable, failed }
+
+/// The shop side. Signed in to the D-JOBS server ([live]) everything comes from and goes to
+/// the /shops/me endpoints; the demo shop (not signed in) is the only place SIM runs.
 class ShopStore extends ChangeNotifier {
+  /// Signed in to the D-JOBS server (not the demo shop).
+  bool live = false;
+  Live ordersState = Live.idle, earningsState = Live.idle;
+  String? ordersError, earningsError;
+
+  /// When payouts leave, in the server's words (GET /shops/me/earnings schedule).
+  String? payoutSchedule;
   final _timers = <Timer>[];
   final notice = ValueNotifier<ShopNotice?>(null);
   final inbox = <ShopNotice>[];
@@ -163,6 +181,7 @@ class ShopStore extends ChangeNotifier {
 
   /// The demo number opens a shop that is already selling; any other starts an application.
   void signIn(String phone) {
+    live = false;
     if (phone.replaceAll(RegExp(r'\D'), '') == demoPhone) {
       _loadDemo();
     } else {
@@ -178,8 +197,14 @@ class ShopStore extends ChangeNotifier {
   /// Signed in by the D-JOBS server. [shop] is GET /shops/me (null before applying).
   void adopt(Map<String, dynamic> user, Map<String, dynamic>? shop, List<dynamic> items) {
     _clear();
+    live = true;
     products.clear();
     orders.clear();
+    payouts.clear();
+    inbox.clear();
+    balance = sales = 0;
+    paidOrders = 0;
+    ordersState = earningsState = Live.idle;
     if (shop == null) {
       profile = ShopProfile(momo: (user['phone'] as String?) ?? '');
       stage = ShopStage.applying;
@@ -193,33 +218,242 @@ class ShopStore extends ChangeNotifier {
       address: '${shop['address'] ?? ''}',
       regNo: '${shop['business_reg_no'] ?? ''}',
       momo: '${momo?['number'] ?? ''}',
+      network: _networkName(momo?['network']),
       plan: plan?['code'] == 'pro' ? ShopPlan.pro : ShopPlan.starter,
       code: shop['code'] as String?,
-    );
+    )
+      ..status = '${shop['status'] ?? ''}'
+      ..verification = '${shop['verification'] ?? ''}'
+      ..reason = [shop['suspended_reason'], shop['decision_reason'], shop['info_request']]
+          .whereType<String>()
+          .where((r) => r.trim().isNotEmpty)
+          .firstOrNull;
     stage = switch (shop['status']) {
       'active' => ShopStage.active,
       _ => shop['verification'] == 'maker_approved' ? ShopStage.checked : ShopStage.submitted,
     };
     for (final raw in items) {
-      final p = raw as Map;
-      products.add(ShopProduct(
-        id: '${p['id']}',
-        name: '${p['name']}',
-        category: shopCategories.containsKey(p['category']) ? p['category'] as String : 'hardware',
-        unit: '${p['unit']}',
-        price: ((p['price'] as num?) ?? 0) / 100,
-        stock: (p['stock'] as num?)?.toInt() ?? 0,
-        reserved: (p['reserved'] as num?)?.toInt() ?? 0,
-        description: '${p['description'] ?? ''}',
-        active: p['active'] != false,
-      ));
+      if (raw is Map) products.add(_product(raw));
     }
     notifyListeners();
+  }
+
+  static String _networkName(Object? n) => switch ('${n ?? ''}'.toLowerCase()) {
+    'mtn' => 'MTN MoMo',
+    'telecel' || 'vodafone' => 'Telecel Cash',
+    'airteltigo' || 'at' => 'AirtelTigo Money',
+    '' => 'MoMo',
+    final other => other,
+  };
+
+  static ShopProduct _product(Map p) {
+    final stock = (p['stock'] as num?)?.toInt() ?? (p['available'] as num?)?.toInt() ?? 0;
+    return ShopProduct(
+      id: '${p['id']}',
+      name: '${p['name'] ?? ''}',
+      category: shopCategories.containsKey(p['category']) ? p['category'] as String : 'hardware',
+      unit: '${p['unit'] ?? 'piece'}',
+      price: ((p['price'] as num?) ?? 0) / 100,
+      stock: stock,
+      reserved: (p['reserved'] as num?)?.toInt() ?? 0,
+      description: '${p['description'] ?? ''}',
+      active: p['active'] != false,
+    );
+  }
+
+  // ───── live: the D-JOBS server ─────
+  static String _why(ApiException e) =>
+      e.fields.values.expand((m) => m).firstOrNull ?? e.message;
+
+  /// The server doesn't offer this (yet): show "Currently not available", not an error.
+  static bool _missing(ApiException e) => const {404, 405, 501}.contains(e.status);
+
+  /// GET /shops/me again (and the products when active): for "Refresh status".
+  Future<String?> reload(DjobsApi api) async {
+    try {
+      final mine = (await api.getMyShop())['data'];
+      final user = <String, dynamic>{'phone': profile.momo};
+      List<dynamic> items = const [];
+      if (mine is Map && mine['status'] == 'active') {
+        items = ((await api.listMyProducts())['data'] as List?) ?? const [];
+      }
+      adopt(user, mine is Map ? Map<String, dynamic>.from(mine) : null, items);
+      return null;
+    } on ApiException catch (e) {
+      return _why(e);
+    } catch (_) {
+      return 'Something went wrong. Please try again.';
+    }
+  }
+
+  static MatStatus? _status(Object? s) =>
+      MatStatus.values.where((v) => v.name == '$s').firstOrNull;
+
+  static int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+  /// GET /shops/me/orders: the materials orders naming this shop.
+  Future<void> loadOrders(DjobsApi api) async {
+    if (!live) return;
+    ordersState = Live.loading;
+    ordersError = null;
+    notifyListeners();
+    try {
+      final r = await api.listMyShopOrders();
+      final rows = r['data'] is List ? r['data'] as List : const [];
+      final next = <ShopOrder>[];
+      for (final raw in rows) {
+        if (raw is! Map) continue;
+        final status = _status(raw['status']);
+        if (status == null) continue; // cancelled orders are not shown
+        final lines = [
+          for (final l in (raw['lines'] is List ? raw['lines'] as List : const []))
+            if (l is Map) OrderLine('${l['product_id'] ?? ''}', '${l['name'] ?? ''}', '${l['unit'] ?? ''}', _int(l['price']) / 100, _int(l['qty'])),
+        ];
+        final purchase = raw['purchase'] is Map ? raw['purchase'] as Map : const {};
+        final note = raw['note'];
+        final o = ShopOrder(
+          '${raw['ref'] ?? raw['id'] ?? ''}',
+          lines,
+          DateTime.tryParse('${raw['updated_at'] ?? raw['created_at'] ?? ''}')?.toLocal() ?? DateTime.now(),
+          status,
+          note: note is String && note.trim().isNotEmpty ? note : null,
+          invoiceNo: (purchase['invoice_no'] ?? purchase['invoice']) as String?,
+        );
+        if (raw['total'] is num) o.total = _int(raw['total']) / 100;
+        next.add(o);
+      }
+      // What was ticked as packed on this phone stays ticked.
+      for (final o in next) {
+        final old = orders.where((x) => x.ref == o.ref).firstOrNull;
+        if (old == null) continue;
+        for (final l in o.lines) {
+          l.packed = old.lines.any((x) => x.productId == l.productId && x.packed);
+        }
+      }
+      orders
+        ..clear()
+        ..addAll(next);
+      ordersState = Live.ready;
+    } on ApiException catch (e) {
+      ordersState = _missing(e) ? Live.unavailable : Live.failed;
+      ordersError = e.offline ? 'You’re offline. Pull down to try again.' : _why(e);
+    } catch (_) {
+      ordersState = Live.failed;
+      ordersError = 'The orders could not be read. Pull down to try again.';
+    }
+    notifyListeners();
+  }
+
+  /// GET /shops/me/earnings: wallet, sales and recent payouts (pesewas).
+  Future<void> loadEarnings(DjobsApi api) async {
+    if (!live) return;
+    earningsState = Live.loading;
+    earningsError = null;
+    notifyListeners();
+    try {
+      final r = await api.getMyShopEarnings();
+      final d = r['data'] is Map ? r['data'] as Map : r;
+      final salesRow = d['sales'] is Map ? d['sales'] as Map : const {};
+      balance = _int(d['balance']) / 100;
+      sales = _int(salesRow['total']) / 100;
+      paidOrders = _int(salesRow['orders']);
+      payoutSchedule = d['schedule'] is String && (d['schedule'] as String).trim().isNotEmpty ? d['schedule'] as String : null;
+      payouts
+        ..clear()
+        ..addAll([
+          for (final p in (d['payouts'] is List ? d['payouts'] as List : const []))
+            if (p is Map)
+              ShopPayout(
+                _int(p['amount']) / 100,
+                DateTime.tryParse('${p['paid_at'] ?? p['created_at'] ?? ''}')?.toLocal() ?? DateTime.now(),
+              ),
+        ]);
+      earningsState = Live.ready;
+    } on ApiException catch (e) {
+      earningsState = _missing(e) ? Live.unavailable : Live.failed;
+      earningsError = e.offline ? 'You’re offline. Pull down to try again.' : _why(e);
+    } catch (_) {
+      earningsState = Live.failed;
+      earningsError = 'Your earnings could not be read. Pull down to try again.';
+    }
+    notifyListeners();
+  }
+
+  Map<String, String> _fields(ShopProduct p) => {
+    'name': p.name,
+    'category': p.category,
+    'unit': p.unit,
+    'price': '${(p.price * 100).round()}',
+    'stock': '${p.stock}',
+    'description': p.description,
+    'active': p.active ? '1' : '0',
+  };
+
+  /// POST /shops/me/products (new) or /shops/me/products/{id}: null when saved, else why not.
+  Future<String?> saveLive(DjobsApi api, ShopProduct p, {required bool isNew}) async {
+    try {
+      final r = isNew ? await api.addProduct(_fields(p)) : await api.updateProduct(p.id, _fields(p));
+      final saved = r['data'] is Map ? _product(r['data'] as Map) : p;
+      final i = products.indexWhere((x) => x.id == p.id || x.id == saved.id);
+      if (i < 0) {
+        products.insert(0, saved);
+      } else {
+        products[i] = saved;
+      }
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.offline ? 'You’re offline. Nothing was saved.' : _why(e);
+    } catch (_) {
+      return 'Something went wrong. Nothing was saved.';
+    }
+  }
+
+  /// The + / – on a product card: shown at once, put back if the server says no.
+  Future<String?> setStockLive(DjobsApi api, ShopProduct p, int v) async {
+    final before = p.stock;
+    setStock(p, v);
+    try {
+      final r = await api.updateProduct(p.id, {'stock': '${p.stock}'});
+      if (r['data'] is Map) {
+        final saved = _product(r['data'] as Map);
+        p
+          ..stock = saved.stock
+          ..reserved = saved.reserved;
+        notifyListeners();
+      }
+      return null;
+    } on ApiException catch (e) {
+      p.stock = before;
+      notifyListeners();
+      return e.offline ? 'You’re offline. The stock was not changed.' : _why(e);
+    } catch (_) {
+      p.stock = before;
+      notifyListeners();
+      return 'The stock was not changed. Please try again.';
+    }
+  }
+
+  /// POST /shops/me/products/import: every row must be good, or nothing is added.
+  Future<(int, String?)> importLive(DjobsApi api, String csv) async {
+    try {
+      final r = await api.importProducts(ApiFile('file', 'products.csv', utf8.encode(csv)));
+      final rows = [for (final p in (r['data'] is List ? r['data'] as List : const [])) if (p is Map) _product(p)];
+      products.insertAll(0, rows);
+      notifyListeners();
+      return ((r['imported'] as num?)?.toInt() ?? rows.length, null);
+    } on ApiException catch (e) {
+      return (0, e.offline ? 'You’re offline. Nothing was added.' : _why(e));
+    } catch (_) {
+      return (0, 'Something went wrong. Nothing was added.');
+    }
   }
 
   void signOut() {
     onSignOut?.call();
     _clear();
+    live = false;
+    ordersState = earningsState = Live.idle;
     stage = ShopStage.signedOut;
     profile = ShopProfile();
     products.clear();

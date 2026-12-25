@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -235,6 +236,15 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
     if (selfie.length > _maxSelfie) {
       return _retry('The photo was too large. Please try again.');
     }
+    // A black or washed-out picture (camera covered, no light) is caught here, before sending.
+    final light = await _brightness(selfie);
+    if (!_alive(run)) return;
+    if (light != null && light < .06) {
+      return _retry('It’s too dark, or something is covering the camera. Face a light and try again.');
+    }
+    if (light != null && light > .97) {
+      return _retry('It’s too bright. Move away from strong light behind or in front of you.');
+    }
     _blink();
     unawaited(HapticFeedback.lightImpact());
 
@@ -265,6 +275,26 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       _frames = frames;
       _phase = _Phase.review;
     });
+  }
+
+  /// Average lightness 0–1 of a small copy of the photo; null if it can't be read.
+  static Future<double?> _brightness(Uint8List jpg) async {
+    try {
+      final codec = await ui.instantiateImageCodec(jpg, targetWidth: 40);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      codec.dispose();
+      if (data == null || data.lengthInBytes < 4) return null;
+      var sum = 0.0;
+      for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
+        sum += .299 * data.getUint8(i) + .587 * data.getUint8(i + 1) + .114 * data.getUint8(i + 2);
+      }
+      return sum / (data.lengthInBytes ~/ 4) / 255;
+    } catch (_) {
+      return null;
+    }
   }
 
   void _retry(String message) {
