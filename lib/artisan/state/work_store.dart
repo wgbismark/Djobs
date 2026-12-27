@@ -10,6 +10,7 @@ import 'package:djobs/core/maps/geo.dart';
 import 'package:djobs/core/realtime/realtime.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:djobs/core/data/models.dart';
+import 'package:djobs/core/data/work_media_rules.dart';
 import 'package:djobs/core/data/rules.dart';
 
 const varPct = 0.10, varAbs = 100;
@@ -54,8 +55,12 @@ class ArtJob {
   /// The server allows the artisan to back out now (accepted or on the way).
   bool canCancel = false;
 
-  /// The customer's photos, video and voice note (signed links, 30 minutes).
+  /// The job's photos and video (signed links, 30 minutes), each with its stage:
+  /// the customer's "Before", the artisan's "Work done" and the customer's "After".
   List<Map<String, dynamic>> media = [];
+
+  /// When [media]'s links were fetched.
+  DateTime? mediaAt;
   ArtJob({
     required this.id,
     required this.customer,
@@ -606,6 +611,7 @@ class WorkStore extends ChangeNotifier {
                 0,
           )
           ..media = [...media]
+          ..mediaAt = DateTime.now()
           ..postedAt = DateTime.tryParse('${d['created_at'] ?? ''}')
           ..at = d['location'] is Map && (d['location'] as Map)['lat'] is num
               ? LatLng(
@@ -630,6 +636,12 @@ class WorkStore extends ChangeNotifier {
       j.undo = d['undo'] is Map
           ? Map<String, dynamic>.from(d['undo'] as Map)
           : null;
+    final m = freshMedia(j.media, j.mediaAt, d['media']);
+    if (m != null) {
+      j
+        ..media = m
+        ..mediaAt = DateTime.now();
+    }
     if (d.containsKey('location')) {
       final l = d['location'];
       j.at = l is Map && l['lat'] is num && l['lng'] is num
@@ -695,7 +707,9 @@ class WorkStore extends ChangeNotifier {
           .whereType<Json>()
           .toList();
       if (media.isEmpty && j.media.isEmpty) return;
-      j.media = media;
+      j
+        ..media = media
+        ..mediaAt = DateTime.now();
       notifyListeners();
     } on ApiException catch (_) {}
   }
@@ -914,9 +928,11 @@ class WorkStore extends ChangeNotifier {
     } on ApiException catch (e) {
       busy = false;
       await reloadJob(); // the job may have moved on: show where it really is
-      return e.message.isEmpty
-          ? 'Couldn’t update the job. Please try again.'
-          : e.message;
+      // A refused picture list (422, errors.media[0]) is shown as the server says it.
+      return mediaProblem(e) ??
+          (e.message.isEmpty
+              ? 'Couldn’t update the job. Please try again.'
+              : e.message);
     } on TimeoutException {
       busy = false;
       await reloadJob();
@@ -1186,10 +1202,14 @@ class WorkStore extends ChangeNotifier {
   }
 
   // ───── completion & payout ─────
-  Future<String?> complete() async {
+  /// Mark the work done, with the ids of the "Work done" pictures (none is fine).
+  Future<String?> complete({List<String> media = const []}) async {
     final j = job!;
+    // Never report "done" for a step that didn't run.
+    if (busy) return 'The job is still updating. Try again in a moment.';
     final err = await _stage(
-      (a, id) => a.completeJob(id),
+      (a, id) => a.completeJob(id, media: media),
+
       (j) => j.status = ArtStatus.completed,
     );
     if (err != null || j.serverId != null)

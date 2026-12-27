@@ -15,6 +15,7 @@ import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/weather/weather.dart';
 import 'package:djobs/core/weather/weather_card.dart';
 import 'package:djobs/core/widgets/media.dart';
+import 'package:djobs/core/widgets/work_media.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/customer/screens/review/review_screen.dart';
@@ -114,8 +115,24 @@ class TrackingScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  _MediaRefresh(serverId: job.serverId),
+                  if (job.status == JobStatus.completed || job.disputed) _CheckWork(job: job, first: a.first),
                   const SizedBox(height: 10),
-                  ReportButton(side: CaseSide.customer, jobId: job.id),
+                  ReportButton(
+                    side: CaseSide.customer,
+                    jobId: job.id,
+                    serverJobId: job.serverId,
+                    canAddPhotos: job.status == JobStatus.completed || job.disputed,
+                    photosSent: mediaOf(job.media, MediaStage.after),
+                  ),
+                  if (job.media.isNotEmpty) ...[
+                    SectionLabel('Photos'),
+                    StagedJobMedia(
+                      media: job.media,
+                      stages: job.status == JobStatus.completed || job.disputed ? const [MediaStage.before, MediaStage.after] : MediaStage.values,
+                      who: {MediaStage.before: 'from your booking', MediaStage.workDone: 'by ${a.first}', MediaStage.after: 'by you'},
+                    ),
+                  ],
                   SectionLabel('Progress'),
                   for (var i = 0; i < stages.length; i++) _StageRow(i: i, idx: idx, status: job.status),
                   if (job.status == JobStatus.accepted)
@@ -140,7 +157,7 @@ class TrackingScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (job.status == JobStatus.completed && !context.watch<CaseStore>().held(CaseSide.customer, job.id))
+            if (job.status == JobStatus.completed && !job.disputed && !context.watch<CaseStore>().held(CaseSide.customer, job.id))
               FooterBar(
                 child: DjButton(
                   'Confirm & rate',
@@ -174,7 +191,122 @@ class TrackingScreen extends StatelessWidget {
   }
 }
 
+/// Gets fresh picture links (they last 30 minutes) each time the booking opens.
+class _MediaRefresh extends StatefulWidget {
+  const _MediaRefresh({required this.serverId});
+  final String? serverId;
+  @override
+  State<_MediaRefresh> createState() => _MediaRefreshState();
+}
+
+class _MediaRefreshState extends State<_MediaRefresh> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.serverId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.read<JobStore>().refreshMedia();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// "Check the work": the artisan's photos and video before the customer confirms,
+/// and the customer's own photos while they can still add them.
+class _CheckWork extends StatelessWidget {
+  const _CheckWork({required this.job, required this.first});
+  final Job job;
+  final String first;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = mediaOf(job.media, MediaStage.workDone);
+    final mine = mediaOf(job.media, MediaStage.after);
+    final room = workRoom(mine);
+    final canAdd = job.serverId != null && context.read<JobStore>().api != null && (room.photos > 0 || room.videos > 0);
+    return Rise(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: DjCard(
+          border: job.disputed ? DJ.gold : DJ.teal.withValues(alpha: .35),
+          borderWidth: 1.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconTile(job.disputed ? Symbols.gavel_rounded : Symbols.fact_check_rounded, size: 40, radius: 12, bg: job.disputed ? DJ.goldSoft : DJ.tealSoft, fg: job.disputed ? DJ.goldInk : DJ.teal),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(job.disputed ? 'Your complaint is open' : 'Check the work', style: dj(16.5, weight: 800))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                job.disputed
+                    ? 'D-JOBS is looking into it, and the money stays held. Photos of the finished work help us decide.'
+                    : done.isEmpty
+                    ? '$first didn’t add photos of the work. Have a look yourself before you confirm.'
+                    : 'Look at $first’s photos of the work before you confirm.',
+                style: dj(13.5, color: DJ.mute, height: 1.45),
+              ),
+              if (done.any((m) => m['url'] != null)) ...[
+                const SizedBox(height: 12),
+                StagedJobMedia(media: done, stages: const [MediaStage.workDone], who: {MediaStage.workDone: 'by $first'}, height: 84),
+              ],
+              if (mine.any((m) => m['url'] != null)) ...[
+                const SizedBox(height: 12),
+                StagedJobMedia(media: mine, stages: const [MediaStage.after], who: const {MediaStage.after: 'by you'}),
+              ],
+              if (canAdd) ...[
+                const SizedBox(height: 12),
+                DjButton(
+                  mine.isEmpty ? 'Add your photos' : 'Add more photos',
+                  variant: BtnVariant.secondary,
+                  height: 48,
+                  icon: Symbols.add_a_photo_rounded,
+                  onPressed: () => addAfterPhotos(context, job, first),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The customer adds photos of the finished work (POST /jobs/{job}/after-media).
+Future<bool> addAfterPhotos(BuildContext context, Job job, String first) async {
+  final store = context.read<JobStore>();
+  final api = store.api;
+  if (api == null || job.serverId == null) return false;
+  final ok = await djPush<bool>(
+    context,
+    WorkMediaScreen(
+      draftKey: 'after:${job.serverId}',
+      title: 'Add photos of the finished work',
+      lead: job.disputed
+          ? 'Show D-JOBS what’s wrong. The photos go with your complaint.'
+          : 'Show how the work looks now. You can also add photos when you confirm.',
+      sent: mediaOf(job.media, MediaStage.after),
+      sentTitle: 'Your photos already with the job',
+      action: (n) => n == 0 ? 'Send photos' : 'Send $n picture${n == 1 ? '' : 's'}',
+      privacy: 'Only you, $first and D-JOBS staff can see these.',
+      send: apiSender(api),
+      submit: store.addAfterMedia,
+    ),
+  );
+  if (ok == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, content: Text('Your photos are with the job.')));
+  }
+  return ok == true;
+}
+
 class _LiveMap extends StatelessWidget {
+
   const _LiveMap({required this.a, required this.idx, required this.eta, required this.job});
   final Artisan a;
   final int idx;
@@ -295,13 +427,16 @@ class _StageRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: 14),
-          Padding(
-            padding: EdgeInsets.only(top: 1, bottom: 18),
-            child: Text(
-              stages[i].title,
-              style: dj(14.5, weight: now ? 750 : 550, color: done || now ? DJ.navy : DJ.faint),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: 1, bottom: 18),
+              child: Text(
+                stages[i].title,
+                style: dj(14.5, weight: now ? 750 : 550, color: done || now ? DJ.navy : DJ.faint),
+              ),
             ),
           ),
+
         ],
       ),
     );

@@ -17,7 +17,7 @@ import 'package:djobs/core/auth/sides.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/media.dart';
-import 'package:djobs/core/widgets/job_media.dart';
+import 'package:djobs/core/widgets/work_media.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/core/auth/face_check_screen.dart';
@@ -1048,11 +1048,19 @@ class ActiveJobCard extends StatelessWidget {
           ),
         const SizedBox(height: 14),
         if (j.media.isNotEmpty)
-          JobMediaStrip(media: j.media, height: 72)
+          StagedJobMedia(
+            media: j.media,
+            who: {
+              MediaStage.before: 'from ${j.customerFirst}',
+              MediaStage.workDone: 'by you',
+              MediaStage.after: 'from ${j.customerFirst}',
+            },
+            height: 72,
+          )
         else if (j.serverId == null)
           MediaStrip(job: j, dark: false),
         const SizedBox(height: 8),
-        ReportButton(side: CaseSide.artisan, jobId: j.id),
+        ReportButton(side: CaseSide.artisan, jobId: j.id, serverJobId: j.serverId),
       ],
     );
   }
@@ -1175,7 +1183,7 @@ class ActiveJobCard extends StatelessWidget {
                     w.completeBlocked ||
                     context.watch<CaseStore>().held(CaseSide.artisan, j.id)
                 ? null
-                : () => _go(context, w.complete),
+                : () => _finish(context, w, j),
           ),
           if (w.completeBlocked)
             Padding(
@@ -1188,10 +1196,11 @@ class ActiveJobCard extends StatelessWidget {
             ),
         ];
       case ArtStatus.completed:
+        final shown = mediaOf(j.media, MediaStage.workDone).length;
         return [
           _Info(
             Symbols.hourglass_top_rounded,
-            'Escrow is released to your wallet as soon as ${j.customerFirst} confirms and rates.',
+            'Escrow is released to your wallet as soon as ${j.customerFirst} confirms and rates.${shown == 0 ? '' : ' ${j.customerCap} can see your $shown picture${shown == 1 ? '' : 's'} of the work.'}',
           ),
         ];
       default:
@@ -1269,7 +1278,46 @@ class _UndoBarState extends State<_UndoBar> {
   }
 }
 
+/// "Complete job": optional photos and a video of the work done, then "Mark complete".
+/// Backing out keeps the picked pictures for next time; nothing is sent.
+Future<void> _finish(BuildContext context, WorkStore w, ArtJob j) async {
+  HapticFeedback.selectionClick();
+  final api = w.api;
+  final real = j.serverId != null && api != null;
+  final done = await djPush<bool>(
+    context,
+    WorkMediaScreen(
+      draftKey: 'work_done:${j.serverId ?? j.id}',
+      title: 'Finish the job',
+      lead:
+          'Add photos of the work done, if you like. ${j.customerCap} sees them before confirming. You can also mark it complete without pictures.',
+      sent: mediaOf(j.media, MediaStage.workDone),
+      sentTitle: 'Already sent with this job',
+      optional: true,
+      action: (n) => n == 0
+          ? 'Mark complete'
+          : 'Mark complete with $n picture${n == 1 ? '' : 's'}',
+      skipLabel: 'Mark complete without pictures',
+      privacy: 'Only ${j.customerFirst}, you and D-JOBS staff can see these.',
+      icon: Symbols.task_alt_rounded,
+      send: real ? apiSender(api) : null,
+      submit: (ids) => w.complete(media: ids),
+    ),
+  );
+  if (done == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          'Marked complete. ${j.customerCap} will check the work and confirm.',
+        ),
+      ),
+    );
+  }
+}
+
 /// Run a stage change; if the server says no, show why (the card already shows the real status).
+
 Future<void> _go(BuildContext context, Future<String?> Function() step) async {
   HapticFeedback.selectionClick();
   final err = await step();

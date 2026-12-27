@@ -151,6 +151,15 @@ class Job {
   /// Photos, video and voice note being uploaded before the request goes out.
   int uploadDone = 0, uploadTotal = 0;
 
+  /// The job's pictures from the server, each with its stage (Before, Work done,
+  /// After), and when their 30-minute links were fetched.
+  List<Map<String, dynamic>> media = [];
+  DateTime? mediaAt;
+
+  /// A complaint is open on the job (status "disputed"): the customer can still add photos.
+  bool disputed = false;
+
+
   /// Who cancelled (customer, artisan or staff), and the request this one replaced.
   String? cancelledBy, repostedFrom;
   int estimate = 0, finalFee = 0;

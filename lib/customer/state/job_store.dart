@@ -17,6 +17,7 @@ import 'package:djobs/customer/screens/request/attachments.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:djobs/core/data/models.dart';
 import 'package:djobs/core/data/rules.dart';
+import 'package:djobs/core/data/work_media_rules.dart';
 
 class AppNotice {
   final String title, body;
@@ -165,8 +166,65 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// The job's pictures and whether a complaint is open; true when something changed.
+  bool _takeMedia(Job j, Json d) {
+    var changed = false;
+    final m = freshMedia(j.media, j.mediaAt, d['media']);
+    if (m != null) {
+      j
+        ..media = m
+        ..mediaAt = DateTime.now();
+      changed = true;
+    }
+    if (d.containsKey('status')) {
+      final disputed = d['status'] == 'disputed';
+      if (disputed != j.disputed) {
+        j.disputed = disputed;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /// Fresh links for the job's pictures (they last 30 minutes), and any new ones.
+  Future<void> refreshMedia() async {
+    final j = job, a = api;
+    if (j?.serverId == null || a == null) return;
+    try {
+      final d = ((await a.getJob(j!.serverId!))['data'] as Json?) ?? {};
+      if (_takeMedia(j, d)) notifyListeners();
+    } on ApiException catch (_) {}
+  }
+
+  /// The customer's photos of the finished work, while the job waits for them to
+  /// confirm or has a complaint open. Null when sent, else the server's reason as it is.
+  Future<String?> addAfterMedia(List<String> ids) async {
+    final j = job, a = api;
+    if (j?.serverId == null || a == null) {
+      return 'Photos can be added only to a job booked on D-JOBS.';
+    }
+    try {
+      await a
+          .addAfterMedia(j!.serverId!, ids)
+          .timeout(const Duration(seconds: 30));
+    } on ApiException catch (e) {
+      if (e.offline) {
+        return 'No connection. Your pictures are kept: try again when you have data.';
+      }
+      return mediaProblem(e) ??
+          (e.message.isEmpty ? 'Couldn’t add the photos. Please try again.' : e.message);
+    } on TimeoutException {
+      return 'D-JOBS is taking too long to answer. Check your connection and try again.';
+    } catch (_) {
+      return 'Couldn’t reach D-JOBS. Check your connection and try again.';
+    }
+    await refreshMedia();
+    return null;
+  }
+
   void _adoptActive(Job j, Json full) {
     _pins(j, full);
+    _takeMedia(j, full);
     final w = full['artisan'] as Json?;
     final key = 'live:${w?['id'] ?? 'x'}';
     final name = '${w?['name'] ?? 'Your artisan'}';
@@ -614,6 +672,7 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
         final d = ((await api!.getJob(j.serverId!))['data'] as Json?) ?? {};
         j.cancelledBy = d['cancelled_by'] as String?;
         _pins(j, d);
+        if (_takeMedia(j, d)) notifyListeners();
         // The artisan backed out: the money is refunded and the request goes out again.
         if (d['status'] == 'cancelled' &&
             j.cancelledBy == 'artisan' &&
@@ -1091,13 +1150,24 @@ class JobStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Null when confirmed, or why it failed (the customer can try again).
-  Future<String?> confirmAndRate(int stars) async {
+  /// [media]: the ids of the customer's photos of the finished work (none is fine).
+  Future<String?> confirmAndRate(
+    int stars, {
+    List<String> media = const [],
+  }) async {
     final j = job!;
     if (j.serverId != null && api != null) {
       try {
-        await api!.confirmJob(j.serverId!, stars);
+        await api!.confirmJob(j.serverId!, stars, media: media);
       } on ApiException catch (e) {
+        // A refused picture list is shown exactly as the server says it.
+        final m = mediaProblem(e);
+        if (m != null) return m;
+        if (e.offline) {
+          return 'No connection. Check your data, then try again.';
+        }
         return 'Couldn’t confirm the job${e.message.isEmpty ? '' : ': ${e.message}'}. Please try again.';
+
       } catch (_) {
         return 'Couldn’t reach D-JOBS. Check your connection and try again.';
       }

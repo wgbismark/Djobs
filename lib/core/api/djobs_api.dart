@@ -264,10 +264,21 @@ class DjobsApi {
     int rating, {
     List<String> tags = const [],
     String? review,
+    List<String> media = const [],
   }) => c.post(
     '/jobs/$job/confirm',
-    body: {'rating': rating, 'tags': tags, 'review': ?review},
+    body: {
+      'rating': rating,
+      'tags': tags,
+      'review': ?review,
+      if (media.isNotEmpty) 'media': media,
+    },
   );
+
+  /// The customer's photos of the finished work, while the job is completed or disputed.
+  /// 409 once the job is confirmed.
+  Future<Json> addAfterMedia(String job, List<String> media) =>
+      c.post('/jobs/$job/after-media', body: {'media': media});
   Future<Json> tipArtisan(
     String job,
     int amount,
@@ -332,7 +343,11 @@ class DjobsApi {
   Future<Json> startJob(String job) => c.post('/jobs/$job/start');
   Future<Json> reviseFee(String job, int fee, String reason) =>
       c.post('/jobs/$job/revise', body: {'fee': fee, 'reason': reason});
-  Future<Json> completeJob(String job) => c.post('/jobs/$job/complete');
+  /// Mark the work done, with the ids of the "work done" pictures (no body without any).
+  Future<Json> completeJob(String job, {List<String> media = const []}) =>
+      media.isEmpty
+      ? c.post('/jobs/$job/complete')
+      : c.post('/jobs/$job/complete', body: {'media': media});
 
   /// Undo the artisan's last step within 10 minutes; 409 when it's too late.
   Future<Json> undoStage(String job, String stage) =>

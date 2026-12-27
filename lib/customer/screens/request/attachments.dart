@@ -23,7 +23,7 @@ class DraftMedia {
   /// Its id once uploaded (kept, so a resend doesn't upload it twice).
   String? uploadedId;
 
-  String get name => path.split(Platform.pathSeparator).last;
+  String get name => path.split(RegExp(r'[/\\]')).last;
 }
 
 /// The API's limits (POST /jobs/media).
