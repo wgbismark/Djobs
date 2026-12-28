@@ -73,11 +73,11 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>D-JOBS uses your location to set your service address and show artisans on the way.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>D-JOBS records voice notes you send in a job chat.</string>
+	<string>D-JOBS records voice notes you send in a job chat and the sound on videos of a job.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>D-JOBS uses the camera for live face checks, job photos, and identity documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>D-JOBS lets you choose photos of the job and your documents.</string>
+	<string>D-JOBS lets you choose photos and videos of the job and photos of your documents.</string>
 	<key>GMSApiKey</key>
 	<string>$(MAPS_API_KEY)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
