@@ -41,7 +41,14 @@ android {
         versionName = flutter.versionName
         // Google Maps key lives in android/local.properties (MAPS_API_KEY=...), never in git.
         manifestPlaceholders["mapsKey"] = localProps.getProperty("MAPS_API_KEY") ?: ""
+        manifestPlaceholders["appLabel"] = "D-JOBS"
+        // DJOBS_DEMO=1: the recorded how-to tour installs beside the real app, never over it.
+        if (System.getenv("DJOBS_DEMO") == "1") {
+            applicationIdSuffix = ".demo"
+            manifestPlaceholders["appLabel"] = "D-JOBS Demo"
+        }
     }
+
 
     signingConfigs {
         create("release") {

@@ -155,6 +155,9 @@ class DjobsApi {
   );
   Future<Json> getMyArtisanProfile() => c.get('/artisans/me');
 
+  /// Where the reference check stands (the same block as in GET /artisans/me).
+  Future<Json> getMyReference() => c.get('/artisans/me/reference');
+
   // ───── v1.0.3: profiles, cancels, chat, account closure, contact ─────
 
   /// An artisan's public profile, for a customer they quoted or worked for (else 404).

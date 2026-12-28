@@ -18,6 +18,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/work_media.dart';
+import 'package:djobs/artisan/widgets/reference_status.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/core/auth/face_check_screen.dart';
@@ -43,13 +44,18 @@ class JobsScreen extends StatelessWidget {
       value: SystemUiOverlayStyle.light,
       child: RefreshIndicator(
         color: DJ.teal,
-        onRefresh: () => refreshArtisan(context),
+        onRefresh: () async {
+          await refreshArtisan(context);
+          if (context.mounted) await loadReference(context);
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 120),
+
           children: [
             _Header(greet: greet, w: w, me: me),
             const SizedBox(height: 22),
+            const ReferenceStatus(),
             if (j != null) ...[
               const _Head('Current job'),
               Padding(
@@ -1414,6 +1420,8 @@ class _Finished extends StatelessWidget {
             textAlign: TextAlign.center,
             style: dj(14, color: DJ.mute),
           ),
+          if (!cancelled) const ReferenceJobsLeft(),
+
           const SizedBox(height: 16),
           if (cancelled) ...[
             MoneyRow(

@@ -2,7 +2,7 @@ name: djobs
 description: "D-JOBS — customer and artisan apps in one."
 publish_to: 'none'
 
-version: 1.0.29+31
+version: 1.0.30+32
 
 environment:
   sdk: ^3.14.0
@@ -31,6 +31,8 @@ dependencies:
   camera: ^0.12.2
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

@@ -15,6 +15,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/job_media.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 import 'package:djobs/core/data/work_media_rules.dart';
 
 export 'package:djobs/core/data/work_media_rules.dart';
@@ -196,7 +197,21 @@ class _WorkMediaPickerState extends State<WorkMediaPicker> {
               ),
             ];
       if (!mounted || picked.isEmpty) return;
+      if (src == ImageSource.camera) {
+        final choice = await previewPhoto(
+          context,
+          await File(picked.first.path).readAsBytes(),
+          title: 'Use this photo of the work?',
+          hint: 'Show the whole job clearly, in good light.',
+        );
+        if (!mounted || choice == null) return;
+        if (choice == PhotoChoice.again) {
+          setState(() => _busy = false);
+          return await _addPhoto();
+        }
+      }
       final add = <DraftMedia>[];
+
       String? note;
       for (final x in picked) {
         if (add.length >= _photosLeft) {

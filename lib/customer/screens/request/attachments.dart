@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 
 /// A photo, video or voice note picked for a request, on the phone until it is sent.
 class DraftMedia {
@@ -99,6 +100,11 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
         ? await _picker.pickMultiImage(maxWidth: 1800, imageQuality: 80, limit: maxPhotos - _photos.length)
         : [?await _picker.pickImage(source: src, maxWidth: 1800, imageQuality: 80)];
     if (picked.isEmpty || !mounted) return;
+    if (src == ImageSource.camera) {
+      final choice = await previewPhoto(context, await File(picked.first.path).readAsBytes(), hint: 'Show the problem clearly, in good light.');
+      if (!mounted || choice == null) return;
+      if (choice == PhotoChoice.again) return _addPhoto();
+    }
     final add = <DraftMedia>[];
     for (final x in picked.take(maxPhotos - _photos.length)) {
       if (await File(x.path).length() > _maxSmallBytes) {
@@ -182,7 +188,13 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(p.path), width: 68, height: 68, fit: BoxFit.cover, cacheWidth: 200)),
+                        GestureDetector(
+                          onTap: () async {
+                            if (await viewPhoto(context, FileImage(File(p.path)), title: 'Your photo') && mounted) _set([..._m]..remove(p));
+                          },
+                          child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(p.path), width: 68, height: 68, fit: BoxFit.cover, cacheWidth: 200)),
+                        ),
+
                         Positioned(
                           right: -6,
                           top: -6,

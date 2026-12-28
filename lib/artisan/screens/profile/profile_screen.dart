@@ -17,6 +17,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/cases/report_problem_screen.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/artisan/widgets/reference_status.dart';
 import 'package:djobs/artisan/screens/profile/my_skills_screen.dart';
 import 'package:djobs/core/auth/profile_photo.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
@@ -102,7 +103,9 @@ class ProfileScreen extends StatelessWidget {
                                 ? ''
                                 : ' · ${me.partnerManagerCode}'),
                       ),
+                    const ReferenceProfileLine(),
                     MoneyRow('Status', 'Verified'),
+
                   ],
                 ),
               ),

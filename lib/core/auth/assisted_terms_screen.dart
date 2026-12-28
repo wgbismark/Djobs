@@ -12,6 +12,7 @@ import 'package:djobs/core/auth/terms_kit.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 
 class AssistedTermsScreen extends StatefulWidget {
   const AssistedTermsScreen({super.key, required this.role, required this.data});
@@ -131,9 +132,14 @@ class _AssistedTermsScreenState extends State<AssistedTermsScreen> {
         }
         return;
       }
+      if (!mounted) return;
+      final choice = await previewPhoto(context, bytes, title: 'Use this thumbprint photo?', hint: 'The thumbprint must be clear and not smudged.');
+      if (!mounted || choice == null) return;
+      if (choice == PhotoChoice.again) return await _captureMark();
       if (mounted) {
         setState(() {
           _mark = bytes;
+
           _markName = photo.name;
           _error = null;
         });

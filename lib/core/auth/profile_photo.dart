@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:djobs/artisan/state/session_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 import 'package:djobs/core/auth/sides.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
 
@@ -31,6 +33,24 @@ String _photoPickerError(PlatformException error) =>
     error.code.contains('access_denied')
     ? 'Access is off. Allow it for D-JOBS in your phone settings.'
     : 'Could not open the camera or gallery. Try again.';
+
+/// Picks a photo, then shows it full screen: "Use this photo?" or take another.
+/// Null when the person backs out (nothing is sent).
+Future<ApiFile?> _pickConfirmed(BuildContext context, ImageSource source) async {
+  while (true) {
+    final photo = await _pickPhoto(source);
+    if (photo == null || !context.mounted) return null;
+    final choice = await previewPhoto(
+      context,
+      Uint8List.fromList(photo.bytes),
+      title: 'Use this profile photo?',
+      hint: 'Your face, clear and in good light. Customers see this photo.',
+      again: source == ImageSource.camera ? 'Take another' : 'Choose another',
+    );
+    if (choice == PhotoChoice.use) return photo;
+    if (choice == null || !context.mounted) return null;
+  }
+}
 
 Future<ApiFile?> _pickPhoto(ImageSource source) async {
   final photo = await ImagePicker().pickImage(
@@ -121,7 +141,7 @@ class _CustomerProfilePhotoCardState extends State<CustomerProfilePhotoCard> {
       _error = null;
     });
     try {
-      final photo = await _pickPhoto(source);
+      final photo = await _pickConfirmed(context, source);
       if (photo == null) return;
       if (photo.bytes.length > _maxPhotoBytes) {
         if (mounted) {
@@ -394,8 +414,9 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
     final api = context.read<DjobsApi>();
     final session = context.read<SessionStore>();
     return _run(() async {
-      final photo = await _pickPhoto(ImageSource.camera);
+      final photo = await _pickConfirmed(context, ImageSource.camera);
       if (photo == null || !mounted) return;
+
       if (photo.bytes.length > _maxPhotoBytes) {
         setState(() => _error = 'The photo must be 5 MB or smaller.');
         return;

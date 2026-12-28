@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:djobs/artisan/models/artisan_registration.dart';
+import 'package:djobs/artisan/models/artisan_reference.dart';
 import 'package:djobs/artisan/models/registration_options.dart' show tradeName;
 import 'package:djobs/artisan/models/trade_pick.dart';
 import 'package:djobs/core/api/api_client.dart';
@@ -50,6 +51,12 @@ class ArtisanProfile {
   String? kycStatus, kycInfoRequest, kycDecisionReason;
   String partnerManagerName = '';
   String partnerManagerCode = '';
+
+  /// The partner manager's office phone (partner_manager block), for "Call".
+  String partnerManagerPhone = '';
+
+  /// The reference check (null until the server has said).
+  ArtisanReference? reference;
   Map<String, dynamic>? partnerManagerChange;
   String? partnerManagerChangeAllowedFrom;
   String? photoUrl;
@@ -316,6 +323,13 @@ class SessionStore extends ChangeNotifier {
           (partner['account_code'] as String?) ??
           (profile['partner_account_code'] as String?) ??
           m.partnerManagerCode
+      ..partnerManagerPhone =
+          '${partner['office_phone'] ?? partner['phone'] ?? partner['phone_number'] ?? ''}'.trim().isNotEmpty
+          ? '${partner['office_phone'] ?? partner['phone'] ?? partner['phone_number']}'.trim()
+          : m.partnerManagerPhone
+      ..reference = profile.containsKey('reference')
+          ? ArtisanReference.parse(profile['reference'])
+          : m.reference
       ..pendingChange = profile['pending_detail_change'] is Map
           ? Map<String, dynamic>.from(profile['pending_detail_change'] as Map)
           : profile.containsKey('pending_detail_change')
@@ -336,7 +350,16 @@ class SessionStore extends ChangeNotifier {
   }
 
   /// After asking for (or withdrawing) a detail change: the server's answer is the profile.
+  /// GET /artisans/me/reference answered.
+  void setReference(Object? raw) {
+    final m = me;
+    if (m == null) return;
+    m.reference = ArtisanReference.parse(raw);
+    notifyListeners();
+  }
+
   void setPendingChange(Map<String, dynamic>? change) {
+
     me?.pendingChange = change;
     notifyListeners();
   }

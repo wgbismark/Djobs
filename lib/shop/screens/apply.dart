@@ -11,6 +11,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/plan_card.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 import 'package:djobs/shop/state/shop_store.dart';
 
 /// Apply to sell (API: POST /shops/documents, then POST /shops).
@@ -370,6 +371,18 @@ class _DocTileState extends State<_DocTile> {
       if (x == null) return;
       final bytes = await x.readAsBytes();
       if (!mounted) return;
+      final choice = await previewPhoto(
+        context,
+        bytes,
+        title: 'Use this photo?',
+        hint: 'Make sure all the writing is clear and nothing is cut off.',
+        again: source == ImageSource.camera ? 'Take another' : 'Choose another',
+      );
+      if (!mounted || choice == null) return;
+      if (choice == PhotoChoice.again) {
+        setState(() => _busy = false);
+        return await _add();
+      }
       HapticFeedback.mediumImpact();
       widget.onPicked(x.name.isEmpty ? 'document.jpg' : x.name, bytes);
     } finally {
@@ -394,10 +407,14 @@ class _DocTileState extends State<_DocTile> {
         child: Row(
           children: [
             widget.photo != null && widget.photo!.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(Uint8List.fromList(widget.photo!), width: 40, height: 40, fit: BoxFit.cover),
+                ? GestureDetector(
+                    onTap: () => viewPhoto(context, MemoryImage(Uint8List.fromList(widget.photo!)), title: widget.label, canRemove: false),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(Uint8List.fromList(widget.photo!), width: 40, height: 40, fit: BoxFit.cover),
+                    ),
                   )
+
                 : IconTile(widget.icon, bg: DJ.sand, fg: DJ.mute),
             const SizedBox(width: 12),
             Expanded(child: Text(widget.label, style: dj(15, weight: 700))),

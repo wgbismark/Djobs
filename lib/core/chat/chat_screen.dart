@@ -16,6 +16,7 @@ import 'package:djobs/core/realtime/realtime.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 
 /// Chat between a job's customer and its booked artisan. It opens at booking and closes a
 /// day after the job ends. New messages come live (message.created) when the live
@@ -178,7 +179,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final x = await ImagePicker().pickImage(source: src, maxWidth: 1600, imageQuality: 80);
     if (x == null || !mounted) return;
     final bytes = await x.readAsBytes();
-    _send({'kind': 'photo', '_bytes': bytes}, () => _api.sendPhoto(widget.jobId, ApiFile('file', x.name.isEmpty ? 'photo.jpg' : x.name, bytes)));
+    if (!mounted) return;
+    final choice = await previewPhoto(context, bytes, title: 'Send this photo?', use: 'Send', again: src == ImageSource.camera ? 'Take another' : 'Choose another');
+    if (!mounted || choice == null) return;
+    if (choice == PhotoChoice.again) return _sendPhoto();
+    _send({'kind': 'photo', '_bytes': bytes},
+ () => _api.sendPhoto(widget.jobId, ApiFile('file', x.name.isEmpty ? 'photo.jpg' : x.name, bytes)));
   }
 
   Future<void> _startVoice() async {
