@@ -125,17 +125,29 @@ class DjobsApi {
       );
 
   // ───── joining as an artisan ─────
-  /// The partner manager of [district] (else the closest office to [lat]/[lng]): they approve
-  /// the artisan. data is null if none yet; you_are_a_partner_manager is set when the number
-  /// signed in belongs to a partner manager.
-  Future<Json> closestPartnerManager(double lat, double lng, {String? district}) => c.post(
-    '/artisans/closest-partner-manager',
+  /// Partner managers to choose from when registering without a code, nearest first
+  /// (no phone numbers). All optional: the marked place, a district, a search (3+
+  /// characters) and how many (1–20). you_are_a_partner_manager is set when the
+  /// signed-in number belongs to a partner manager.
+  Future<Json> nearbyPartnerManagers({double? lat, double? lng, String? district, String? search, int limit = 4}) => c.post(
+    '/partner-managers/nearby',
     body: {
-      'lat': lat,
-      'lng': lng,
+      if (lat != null && lng != null) 'lat': lat,
+      if (lat != null && lng != null) 'lng': lng,
       if (district != null && district.isNotEmpty) 'district': district,
+      if (search != null && search.trim().length >= 3) 'search': search.trim(),
+      'limit': limit.clamp(1, 20),
     },
   );
+
+  /// "Ask your partner manager for help": the latest 10 requests, and data.transfer.
+  Future<Json> listHelpRequests() => c.get('/artisans/me/help-requests');
+
+  /// 5–500 characters. 409 (with a message to show) without an active partner manager,
+  /// or while the last request still waits for an answer.
+  Future<Json> askPartnerManager(String message) =>
+      c.post('/artisans/me/help-requests', body: {'message': message});
+
   Future<Json> checkPartnerCode(String partnerCode) =>
       c.post('/artisans/partner-code', body: {'partner_code': partnerCode});
   Future<Json> getRegistrationOptions() =>

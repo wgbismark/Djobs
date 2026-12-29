@@ -210,7 +210,7 @@ class _PartnerCodeScreenState extends State<PartnerCodeScreen> {
                       Reveal(
                         index: 2,
                         child: Text(
-                          'If a D-JOBS partner manager gave you a code, enter it here and they will approve your account. You can skip this: D-JOBS will then link you to the partner manager closest to you.',
+                          'If a D-JOBS partner manager gave you a code, enter it here. D-JOBS approves your registration. You can skip this.',
                           style: dj(14, color: DJ.mute, height: 1.5),
                         ),
                       ),

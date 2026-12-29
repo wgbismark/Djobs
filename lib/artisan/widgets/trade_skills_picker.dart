@@ -1478,7 +1478,7 @@ class _TradeSkillsScreenState extends State<TradeSkillsScreen> {
                           ),
                         ),
                         Text(
-                          'Not in the list? Type it in your own words. It waits for approval by your partner manager.',
+                          'Not in the list? Type it in your own words. It waits for approval by D-JOBS.',
                           style: dj(12.5, color: DJ.mute, height: 1.4),
                         ),
                         const SizedBox(height: 10),

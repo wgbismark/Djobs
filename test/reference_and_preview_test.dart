@@ -118,7 +118,7 @@ void main() {
     testWidgets('due, entered but not finished: "checking your reference person, [name]"', (t) async {
       await t.pumpWidget(_host(_session(_block(required: true, done: 5, person: {'name': 'Kofi Mensah', 'phone_verified': true, 'checked_by_partner_manager': false})), const ReferenceStatus(load: false)));
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Your partner manager is checking your reference person, Kofi Mensah.'), findsOneWidget);
+      expect(find.text('D-JOBS is checking your reference person, Kofi Mensah.'), findsOneWidget);
       expect(find.text('Call Ama Services'), findsNothing);
     });
 

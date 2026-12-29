@@ -441,7 +441,7 @@ class _PendingArtisanHomeScreenState extends State<PendingArtisanHomeScreen> {
                                   ? 'Not approved'
                                   : makerApproved
                                   ? 'Approved'
-                                  : 'Your partner manager is reviewing them',
+                                  : 'D-JOBS is checking them',
                               needsInfo
                                   ? (faceWaiting ? _Stage.todo : _Stage.problem)
                                   : rejected

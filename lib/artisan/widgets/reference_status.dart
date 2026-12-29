@@ -13,6 +13,7 @@ import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/support/support.dart';
 
 /// Asks the server where the reference check stands (GET /artisans/me/reference).
 /// Quiet on failure: what's on screen stays until the next answer.
@@ -138,7 +139,9 @@ class ReferenceBanner extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           waiting
-                              ? 'Your partner manager is checking your reference person${r.name == null ? '' : ', ${r.name}'}.'
+                              ? 'D-JOBS is checking your reference person${r.name == null ? '' : ', ${r.name}'}.'
+                              : managerName.isEmpty && managerPhone.isEmpty
+                              ? 'Give D-JOBS support the name and phone number of a reference person to keep getting new jobs.'
                               : 'Give your partner manager the name and phone number of a reference person to keep getting new jobs.',
                           style: dj(14, weight: 600, color: DJ.navy, height: 1.4),
                         ),
@@ -174,7 +177,16 @@ class ReferenceBanner extends StatelessWidget {
                     },
                   )
                 else if (managerName.isNotEmpty)
-                  Text('Your partner manager: $managerName', style: dj(13, weight: 700, color: DJ.navy)),
+                  Text('Your partner manager: $managerName', style: dj(13, weight: 700, color: DJ.navy))
+                else
+                  DjButton(
+                    'Call D-JOBS support',
+                    icon: Symbols.support_agent_rounded,
+                    height: 48,
+                    variant: BtnVariant.danger,
+                    onPressed: callSupport,
+                  ),
+
               ],
             ],
           ),
@@ -236,7 +248,7 @@ class _Progress extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Your partner manager is checking${r.name == null ? ' your reference person' : ' ${r.name}'}.',
+                      'D-JOBS is checking${r.name == null ? ' your reference person' : ' ${r.name}'}.',
                       style: dj(13, weight: 700, color: DJ.teal),
                     ),
                   ),

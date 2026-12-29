@@ -495,7 +495,7 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
               const SizedBox(height: 4),
               Text(
                 pending
-                    ? 'Your partner manager or D-JOBS is checking it. You will get an SMS. Your current picture stays until then.'
+                    ? 'D-JOBS is checking it. You will get an SMS. Your current picture stays until then.'
                     : 'Changes use a live photo and need approval.',
                 style: dj(13, color: DJ.mute, height: 1.4),
               ),

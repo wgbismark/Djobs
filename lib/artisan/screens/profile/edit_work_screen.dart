@@ -278,8 +278,8 @@ class _EditWorkScreenState extends State<EditWorkScreen> {
                     Expanded(
                       child: Text(
                         waiting == 1
-                            ? '1 skill is waiting for approval by your partner manager.'
-                            : '$waiting skills are waiting for approval by your partner manager.',
+                            ? '1 skill is waiting for approval by D-JOBS.'
+                            : '$waiting skills are waiting for approval by D-JOBS.',
                         style: dj(13, color: DJ.goldInk, height: 1.4, weight: 650),
                       ),
                     ),

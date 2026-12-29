@@ -15,6 +15,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/brand.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/motion.dart';
+import 'package:djobs/core/widgets/particles.dart';
 import 'package:djobs/core/widgets/theme_switch.dart';
 import 'package:djobs/customer/app.dart';
 import 'package:djobs/shop/app.dart';
@@ -170,6 +171,8 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
               left: -140,
               child: _Glow(color: DJ.brandTeal.withValues(alpha: dark ? .4 : .12), size: 420),
             ),
+            const Positioned.fill(child: FloatingParticles()),
+
             LayoutBuilder(
               builder: (context, box) {
                 // Share the space left under the heading between three cards.

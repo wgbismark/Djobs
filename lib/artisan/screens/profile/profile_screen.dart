@@ -18,6 +18,7 @@ import 'package:djobs/core/cases/report_problem_screen.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/artisan/widgets/reference_status.dart';
+import 'package:djobs/artisan/screens/profile/help_requests_screen.dart';
 import 'package:djobs/artisan/screens/profile/my_skills_screen.dart';
 import 'package:djobs/core/auth/profile_photo.dart';
 import 'package:djobs/artisan/widgets/auth_widgets.dart';
@@ -129,8 +130,18 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 20),
               const _Appearance(),
               const SizedBox(height: 20),
+              if (context.watch<AccountStore>().user != null) ...[
+                DjButton(
+                  'Ask your partner manager for help',
+                  variant: BtnVariant.secondary,
+                  icon: Symbols.support_agent_rounded,
+                  onPressed: () => djPush(context, HelpRequestsScreen(managerName: me.partnerManagerName)),
+                ),
+                const SizedBox(height: 10),
+              ],
               DjButton(
                 'Report a problem',
+
                 variant: BtnVariant.secondary,
                 icon: Symbols.flag_rounded,
                 onPressed: () =>
