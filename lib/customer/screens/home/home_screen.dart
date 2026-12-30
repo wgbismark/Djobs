@@ -24,6 +24,7 @@ import 'package:djobs/core/widgets/brand.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/customer/screens/account/notifications_sheet.dart';
+import 'package:djobs/core/notifications/notifications.dart';
 import 'package:djobs/customer/screens/estimates/artisan_profile_screen.dart';
 import 'package:djobs/customer/screens/request/request_screen.dart';
 import 'package:djobs/customer/screens/shell/job_router.dart';
@@ -107,7 +108,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             iconSize: 22,
                             onTap: () => _sc.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic),
                           ),
-                          IconBtn(Symbols.notifications_rounded, iconSize: 22, onTap: () => showNotifications(context)),
+                          NotificationBell(
+                            side: 'customer',
+                            builder: (_, n) => BellBadge(
+                              count: n,
+                              child: IconBtn(Symbols.notifications_rounded, iconSize: 22, onTap: () => showNotifications(context)),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -164,7 +171,8 @@ class _HomeScreenState extends State<HomeScreen> {
         HeroCarousel(
           greeting: (auth.user == null || auth.user!.name == 'D-JOBS customer') ? _greeting : '$_greeting, ${auth.user!.first}',
           area: auth.address?.area ?? 'Set address',
-          unread: store.inbox.isNotEmpty,
+          unread: store.inbox.isNotEmpty || unreadOf(context, 'customer') > 0,
+
           search: _SearchBar(controller: _q, onChanged: () => setState(() {})),
           onBook: (cat) => _start(cat),
           onBell: () => showNotifications(context),

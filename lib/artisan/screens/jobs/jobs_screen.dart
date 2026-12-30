@@ -18,6 +18,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/work_media.dart';
+import 'package:djobs/core/notifications/notifications.dart';
 import 'package:djobs/artisan/widgets/reference_status.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
@@ -293,9 +294,25 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
+              if (signedInHere(context))
+                NotificationBell(
+                  side: 'artisan',
+                  builder: (_, n) => BellBadge(
+                    count: n,
+                    child: IconBtn(
+                      Symbols.notifications_rounded,
+                      bg: DJ.cream.withValues(alpha: .08),
+                      color: DJ.cream,
+                      iconSize: 20,
+                      size: 40,
+                      onTap: () => openNotifications(context, 'artisan'),
+                    ),
+                  ),
+                ),
               if (!w.real)
                 IconBtn(
                   Symbols.science_rounded,
+
                   bg: DJ.cream.withValues(alpha: .08),
                   color: DJ.cream,
                   iconSize: 20,

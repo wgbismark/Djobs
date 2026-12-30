@@ -9,6 +9,7 @@ import 'package:djobs/core/auth/account.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/data/dummy_data.dart';
 import 'package:djobs/core/maps/maps.dart' show artisanSpot, currentSpot;
+import 'package:djobs/core/notifications/notifications.dart';
 import 'package:djobs/core/realtime/realtime.dart';
 import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/core/state/theme_store.dart';
@@ -44,6 +45,9 @@ List<SingleChildWidget> djobsProviders() => [
   ChangeNotifierProvider(create: (c) => RoleStore()..follow(c.read<AccountStore>())),
   ChangeNotifierProvider(create: (_) => ThemeStore()),
   ChangeNotifierProvider(create: (_) => CaseStore()),
+  // The number on the bell (GET /me/notifications/unread), per side.
+  ChangeNotifierProvider(create: (c) => NotificationsStore(c.read<DjobsApi>())),
+
   // Customer
   ChangeNotifierProvider(create: (c) => AuthStore(MockAuthService())..onSignOut = c.read<AccountStore>().signOut),
   ChangeNotifierProvider(create: (c) => JobStore(api: c.read<DjobsApi>())..listen(c.read<Realtime>().events)),

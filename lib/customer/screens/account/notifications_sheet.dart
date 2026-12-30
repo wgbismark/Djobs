@@ -2,12 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:djobs/core/auth/account.dart';
+import 'package:djobs/core/notifications/notifications.dart';
 import 'package:djobs/customer/state/job_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/ui.dart';
 
 void showNotifications(BuildContext context) {
+  // Signed in: the real notifications (GET /me/notifications); the demo keeps its own list.
+  bool signedIn = false;
+  try {
+    signedIn = context.read<AccountStore>().user != null;
+  } catch (_) {}
+  if (signedIn) {
+    openNotifications(context, 'customer');
+    return;
+  }
   showDjSheet(
+
     context,
     builder: (ctx) {
       final inbox = ctx.watch<JobStore>().inbox;

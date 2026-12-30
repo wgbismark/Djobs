@@ -166,7 +166,27 @@ class DjobsApi {
   );
   Future<Json> getMyArtisanProfile() => c.get('/artisans/me');
 
+  // ───── notifications (the bell) ─────
+  /// Newest first, 30 a page. [as]: customer, artisan or business (payments and staff
+  /// messages show on every side). [unreadOnly]: unread only.
+  Future<Json> listNotifications({String? as, bool unreadOnly = false, int page = 1}) => c.get(
+    '/me/notifications',
+    query: {'as': as, if (unreadOnly) 'unread': '1', if (page > 1) 'page': '$page'},
+  );
+
+  /// The number on the bell.
+  Future<Json> unreadNotifications({String? as}) =>
+      c.get('/me/notifications/unread', query: {'as': as});
+
+  /// Mark one read when it's opened.
+  Future<Json> markNotificationRead(String id) => c.post('/me/notifications/$id/read');
+
+  /// "Mark all as read", for one side ([as]) or all.
+  Future<Json> markAllNotificationsRead({String? as}) =>
+      c.post('/me/notifications/read-all', body: {'as': ?as});
+
   /// Saves this phone's push token for the signed-in user (upsert by device_id).
+
   /// 404 until the backend adds it: the app then tries again on the next launch.
   Future<Json> registerDevice({
     required String token,
