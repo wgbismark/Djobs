@@ -16,6 +16,7 @@ import 'package:djobs/core/widgets/brand.dart';
 import 'package:djobs/core/widgets/media.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/particles.dart';
+import 'package:djobs/core/update/update_gate.dart';
 import 'package:djobs/core/widgets/theme_switch.dart';
 import 'package:djobs/customer/app.dart';
 import 'package:djobs/shop/app.dart';
@@ -52,16 +53,21 @@ class DjobsApp extends StatelessWidget {
             builder: (context, child) => ResponsiveFrame(child: child!),
             home: TermsGate(role: termsRole, child: side),
           );
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 520),
-        switchInCurve: DJ.sheetCurve,
-        transitionBuilder: (c, a) => FadeTransition(
-          opacity: a,
-          child: ScaleTransition(scale: Tween(begin: 1.06, end: 1.0).animate(a), child: c),
+    return UpdateGate(
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 520),
+          switchInCurve: DJ.sheetCurve,
+          transitionBuilder: (c, a) => FadeTransition(
+            opacity: a,
+            child: ScaleTransition(
+              scale: Tween(begin: 1.06, end: 1.0).animate(a),
+              child: c,
+            ),
+          ),
+          child: KeyedSubtree(key: ValueKey(role), child: app),
         ),
-        child: KeyedSubtree(key: ValueKey(role), child: app),
       ),
     );
   }
@@ -97,11 +103,15 @@ class RoleChooserScreen extends StatefulWidget {
   State<RoleChooserScreen> createState() => _RoleChooserScreenState();
 }
 
-class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTickerProviderStateMixin {
+class _RoleChooserScreenState extends State<RoleChooserScreen>
+    with SingleTickerProviderStateMixin {
   AppRole? _picked;
 
   /// Slowly turns the light around each card's border.
-  late final _spin = AnimationController(vsync: this, duration: const Duration(seconds: 14));
+  late final _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 14),
+  );
 
   @override
   void dispose() {
@@ -118,8 +128,22 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
       'I need a job done',
       'Get estimates from ID-checked artisans',
     ),
-    (AppRole.artisan, Img.person('kwame'), const Alignment(0, -.7), Symbols.engineering_rounded, 'I’m an artisan', 'Find work nearby. Paid to MoMo.'),
-    (AppRole.shop, Img.category('plumbing'), Alignment.center, Symbols.storefront_rounded, 'I own a shop', 'Sell materials to verified artisans'),
+    (
+      AppRole.artisan,
+      Img.person('kwame'),
+      const Alignment(0, -.7),
+      Symbols.engineering_rounded,
+      'I’m an artisan',
+      'Find work nearby. Paid to MoMo.',
+    ),
+    (
+      AppRole.shop,
+      Img.category('plumbing'),
+      Alignment.center,
+      Symbols.storefront_rounded,
+      'I own a shop',
+      'Sell materials to verified artisans',
+    ),
   ];
 
   /// The picked card grows while the others bow out, then that side opens.
@@ -144,7 +168,15 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
           duration: const Duration(milliseconds: 420),
           curve: DJ.sheetCurve,
           scale: _picked == r.$1 ? 1.05 : (_picked == null ? 1 : .92),
-          child: _RoleCard(index: i, image: r.$2, align: r.$3, icon: r.$4, title: r.$5, body: r.$6, onTap: () => _pick(r.$1)),
+          child: _RoleCard(
+            index: i,
+            image: r.$2,
+            align: r.$3,
+            icon: r.$4,
+            title: r.$5,
+            body: r.$6,
+            onTap: () => _pick(r.$1),
+          ),
         ),
       ),
     );
@@ -164,12 +196,18 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
             Positioned(
               top: -120,
               right: -80,
-              child: _Glow(color: DJ.gold.withValues(alpha: dark ? .2 : .16), size: 340),
+              child: _Glow(
+                color: DJ.gold.withValues(alpha: dark ? .2 : .16),
+                size: 340,
+              ),
             ),
             Positioned(
               bottom: -60,
               left: -140,
-              child: _Glow(color: DJ.brandTeal.withValues(alpha: dark ? .4 : .12), size: 420),
+              child: _Glow(
+                color: DJ.brandTeal.withValues(alpha: dark ? .4 : .12),
+                size: 420,
+              ),
             ),
             const Positioned.fill(child: FloatingParticles()),
 
@@ -179,7 +217,12 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
                 // Bigger text needs taller cards.
 
                 return ListView(
-                  padding: EdgeInsets.fromLTRB(22, pad.top + 22, 22, pad.bottom + 22),
+                  padding: EdgeInsets.fromLTRB(
+                    22,
+                    pad.top + 22,
+                    22,
+                    pad.bottom + 22,
+                  ),
                   children: [
                     AnimatedOpacity(
                       duration: const Duration(milliseconds: 260),
@@ -196,21 +239,31 @@ class _RoleChooserScreenState extends State<RoleChooserScreen> with SingleTicker
                           ),
                           const SizedBox(height: 34),
                           Reveal(
-                            child: Text('What brings\nyou here?', style: djDisplay(42, color: head, height: 1.02)),
+                            child: Text(
+                              'What brings\nyou here?',
+                              style: djDisplay(42, color: head, height: 1.02),
+                            ),
                           ),
                           const SizedBox(height: 10),
                           Reveal(
                             index: 1,
                             child: Text(
                               'You can switch any time.',
-                              style: dj(16, color: head.withValues(alpha: dark ? .75 : .6)),
+                              style: dj(
+                                16,
+                                color: head.withValues(alpha: dark ? .75 : .6),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 26),
                         ],
                       ),
                     ),
-                    for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(bottom: 12), child: _tile(i)),
+                    for (var i = 0; i < 3; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _tile(i),
+                      ),
                   ],
                 );
               },
@@ -261,7 +314,9 @@ class _RoleCardState extends State<_RoleCard> {
     final tone = _tones[w.index % 3];
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(26),
-      side: dark ? BorderSide(color: Colors.white.withValues(alpha: .07)) : BorderSide.none,
+      side: dark
+          ? BorderSide(color: Colors.white.withValues(alpha: .07))
+          : BorderSide.none,
     );
     return Semantics(
       button: true,
@@ -284,13 +339,24 @@ class _RoleCardState extends State<_RoleCard> {
             height: 138,
             clipBehavior: Clip.antiAlias,
             decoration: ShapeDecoration(
-              color: dark ? (_down ? const Color(0xFF222226) : const Color(0xFF1C1C1E)) : (_down ? const Color(0xFFF7F7F9) : Colors.white),
+              color: dark
+                  ? (_down ? const Color(0xFF222226) : const Color(0xFF1C1C1E))
+                  : (_down ? const Color(0xFFF7F7F9) : Colors.white),
               shape: shape,
               shadows: dark
                   ? null
                   : const [
-                      BoxShadow(color: Color(0x0F0E3242), blurRadius: 2, offset: Offset(0, 1)),
-                      BoxShadow(color: Color(0x140E3242), blurRadius: 24, offset: Offset(0, 10), spreadRadius: -8),
+                      BoxShadow(
+                        color: Color(0x0F0E3242),
+                        blurRadius: 2,
+                        offset: Offset(0, 1),
+                      ),
+                      BoxShadow(
+                        color: Color(0x140E3242),
+                        blurRadius: 24,
+                        offset: Offset(0, 10),
+                        spreadRadius: -8,
+                      ),
                     ],
             ),
             child: Stack(
@@ -303,7 +369,10 @@ class _RoleCardState extends State<_RoleCard> {
                   width: 200,
                   child: ShaderMask(
                     blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.black], stops: [0, .62]).createShader(r),
+                    shaderCallback: (r) => const LinearGradient(
+                      colors: [Colors.transparent, Colors.black],
+                      stops: [0, .62],
+                    ).createShader(r),
                     child: SmartImage(
                       w.image,
                       alignment: w.align,
@@ -324,18 +393,50 @@ class _RoleCardState extends State<_RoleCard> {
                         width: 36,
                         height: 36,
                         decoration: ShapeDecoration(
-                          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(11)),
-                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: tone),
+                          shape: RoundedSuperellipseBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: tone,
+                          ),
                         ),
-                        child: Icon(w.icon, size: 20, fill: 1, color: w.index == 1 ? DJ.brandNavy : Colors.white),
+                        child: Icon(
+                          w.icon,
+                          size: 20,
+                          fill: 1,
+                          color: w.index == 1 ? DJ.brandNavy : Colors.white,
+                        ),
                       ),
                       const SizedBox(height: 9),
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(w.title, style: dj(18, weight: 800, color: dark ? const Color(0xFFF5F5F7) : const Color(0xFF111113), spacing: -.01)),
+                        child: Text(
+                          w.title,
+                          style: dj(
+                            18,
+                            weight: 800,
+                            color: dark
+                                ? const Color(0xFFF5F5F7)
+                                : const Color(0xFF111113),
+                            spacing: -.01,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 2),
-                      Text(w.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: dj(13, color: dark ? const Color(0xFFB0B0B6) : const Color(0xFF6E6E73), height: 1.3)),
+                      Text(
+                        w.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: dj(
+                          13,
+                          color: dark
+                              ? const Color(0xFFB0B0B6)
+                              : const Color(0xFF6E6E73),
+                          height: 1.3,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -348,9 +449,19 @@ class _RoleCardState extends State<_RoleCard> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.white.withValues(alpha: .92),
-                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Symbols.chevron_right_rounded, size: 22, color: DJ.brandNavy),
+                    child: const Icon(
+                      Symbols.chevron_right_rounded,
+                      size: 22,
+                      color: DJ.brandNavy,
+                    ),
                   ),
                 ),
               ],
