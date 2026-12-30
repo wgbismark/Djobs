@@ -2,6 +2,8 @@
 
 This file is the brief for the Claude Code session on the Windows PC. Read it fully, then do the work on this branch (`feature/update-notice`). The owner's wishes: tell users their app is out of date so they update, using Firebase. Keep replies to the owner short and simple.
 
+Also read `HOW_IT_WORKS.md` (the flow in plain words, and why no backend is needed for version 1) and `BACKEND_HANDOFF.md` (optional extras for the backend developer).
+
 ## What we are building (two layers)
 
 1. **In-app update prompt (Firebase Remote Config).** On launch and on resume, the app compares its own version with two Remote Config values and shows a dialog.
