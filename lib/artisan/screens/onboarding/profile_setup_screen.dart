@@ -229,7 +229,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ? const <TradePick>[]
             : me.tradePicks.isNotEmpty
             ? me.tradePicks
-            : [for (final t in me.trades) if (t.skills.isNotEmpty) t.toPick()];
+            : [
+                for (final t in me.trades)
+                  if (t.skills.isNotEmpty) t.toPick(),
+              ];
         _picks = [
           for (final p in before)
             if (options.trade(p.trade) != null && p.valid) p.copy(),
@@ -371,273 +374,286 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ),
             _Progress(step: 1),
             Expanded(
-              child: ListView(
+              child: SingleChildScrollView(
                 controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
-                children: [
-                  Text('Akwaaba, ${me.first}!', style: h2Style),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tell customers what you do. You’ll be matched to jobs using your skills.',
-                    style: leadStyle,
-                  ),
-                  const SizedBox(height: 22),
-                  if (_loading)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Akwaaba, ${me.first}!', style: h2Style),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Tell customers what you do. You’ll be matched to jobs using your skills.',
+                      style: leadStyle,
+                    ),
+                    const SizedBox(height: 22),
+                    if (_loading)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CircularProgressIndicator(),
+                        ),
                       ),
-                    ),
-                  if (_error != null) ...[
-                    ErrorBanner(_error!),
-                    DjButton(
-                      'Retry loading options',
-                      icon: Symbols.refresh_rounded,
-                      onPressed: _loading ? null : _loadOptions,
-                    ),
-                  ],
-                  DjField(
-                    key: _firstNameKey,
-                    label: 'First name',
-                    child: DjInput(
-                      controller: _firstName,
-                      focusNode: _firstNameFocus,
-                      hint: 'e.g. Kwame',
-                      prefixIcon: Symbols.person_rounded,
-                      textCapitalization: TextCapitalization.words,
-                      autofillHints: const [AutofillHints.givenName],
-                      error:
-                          _attemptedContinue && _firstName.text.trim().isEmpty
-                          ? 'Enter your first name'
-                          : null,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  DjField(
-                    key: _lastNameKey,
-                    label: 'Last name',
-                    helper: 'Enter your name as it appears on your Ghana Card.',
-                    child: DjInput(
-                      controller: _lastName,
-                      focusNode: _lastNameFocus,
-                      hint: 'e.g. Mensah',
-                      prefixIcon: Symbols.person_rounded,
-                      textCapitalization: TextCapitalization.words,
-                      autofillHints: const [AutofillHints.familyName],
-                      error: _attemptedContinue && _lastName.text.trim().isEmpty
-                          ? 'Enter your last name'
-                          : null,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  if (options != null) ...[
+                    if (_error != null) ...[
+                      ErrorBanner(_error!),
+                      DjButton(
+                        'Retry loading options',
+                        icon: Symbols.refresh_rounded,
+                        onPressed: _loading ? null : _loadOptions,
+                      ),
+                    ],
                     DjField(
-                      key: _tradeKey,
-                      label: 'What work do you do?',
-                      helper: 'Pick your service, then the skills you do in it. Add up to 5 services; the first is your main one.',
-                      child: TradeSkillsPicker(
-                        options: options,
-                        picks: _picks,
-                        showErrors: _attemptedContinue,
-                        onChanged: (next) => setState(() => _picks = next),
+                      key: _firstNameKey,
+                      label: 'First name',
+                      child: DjInput(
+                        controller: _firstName,
+                        focusNode: _firstNameFocus,
+                        hint: 'e.g. Kwame',
+                        prefixIcon: Symbols.person_rounded,
+                        textCapitalization: TextCapitalization.words,
+                        autofillHints: const [AutofillHints.givenName],
+                        error:
+                            _attemptedContinue && _firstName.text.trim().isEmpty
+                            ? 'Enter your first name'
+                            : null,
+                        onChanged: (_) => setState(() {}),
                       ),
                     ),
-                    if (options.regions.isNotEmpty)
+                    DjField(
+                      key: _lastNameKey,
+                      label: 'Last name',
+                      helper:
+                          'Enter your name as it appears on your Ghana Card.',
+                      child: DjInput(
+                        controller: _lastName,
+                        focusNode: _lastNameFocus,
+                        hint: 'e.g. Mensah',
+                        prefixIcon: Symbols.person_rounded,
+                        textCapitalization: TextCapitalization.words,
+                        autofillHints: const [AutofillHints.familyName],
+                        error:
+                            _attemptedContinue && _lastName.text.trim().isEmpty
+                            ? 'Enter your last name'
+                            : null,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if (options != null) ...[
                       DjField(
-                        key: _regionKey,
-                        label: 'Your region',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            DjCard(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 4,
-                              ),
-                              border: _attemptedContinue && _regionCode.isEmpty
-                                  ? DJ.red
-                                  : null,
-                              borderWidth:
-                                  _attemptedContinue && _regionCode.isEmpty ? 2 : 1,
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: _regionCode.isEmpty
-                                      ? null
-                                      : _regionCode,
-                                  isExpanded: true,
-                                  hint: Text(
-                                    'Choose your region',
-                                    style: dj(14, color: DJ.mute),
-                                  ),
-                                  items: [
-                                    for (final r in options.regions)
-                                      DropdownMenuItem(
-                                        value: r.code,
-                                        child: Text(
-                                          r.name,
-                                          style: dj(14, weight: 650),
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (code) => setState(() {
-                                    _regionCode = code ?? _regionCode;
-                                    // A district from another region no longer fits.
-                                    final d = options.districts
-                                        .where((d) => d.code == _districtCode)
-                                        .firstOrNull;
-                                    if (d != null &&
-                                        d.region.isNotEmpty &&
-                                        d.region != _regionCode) {
-                                      _districtCode = '';
-                                    }
-                                  }),
-                                ),
-                              ),
-                            ),
-                            if (_attemptedContinue && _regionCode.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Text(
-                                  'Choose your region',
-                                  style: dj(12.5, color: DJ.red, weight: 600),
-                                ),
-                              ),
-                          ],
+                        key: _tradeKey,
+                        label: 'What work do you do?',
+                        helper: 'Pick your service, then the skills you do in it. Add up to 5 services; the first is your main one.',
+                        child: TradeSkillsPicker(
+                          options: options,
+                          picks: _picks,
+                          showErrors: _attemptedContinue,
+                          onChanged: (next) => setState(() => _picks = next),
                         ),
                       ),
-                    if (options.districts.isNotEmpty)
-                      DjField(
-                        key: _districtKey,
-                        label: 'Your district',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            DjCard(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              border: _attemptedContinue && _districtCode.isEmpty
-                                  ? DJ.red
-                                  : null,
-                              borderWidth:
-                                  _attemptedContinue && _districtCode.isEmpty ? 2 : 1,
-                              onTap: () => _chooseDistrict(options.districts),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Symbols.location_on_rounded,
-                                    size: 20,
-                                    color: DJ.mute,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      _districtCode.isEmpty
-                                          ? 'Choose your district'
-                                          : options.districts
-                                                    .where(
-                                                      (district) =>
-                                                          district.code ==
-                                                          _districtCode,
-                                                    )
-                                                    .firstOrNull
-                                                    ?.name ??
-                                                'Choose your district',
-                                      style: dj(
-                                        14,
-                                        weight: _districtCode.isEmpty
-                                            ? 500
-                                            : 700,
-                                        color: _districtCode.isEmpty
-                                            ? DJ.mute
-                                            : DJ.navy,
-                                      ),
-                                    ),
-                                  ),
-                                  Icon(
-                                    Symbols.keyboard_arrow_down_rounded,
-                                    color: DJ.mute,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (_attemptedContinue && _districtCode.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Text(
-                                  'Choose your district',
-                                  style: dj(12.5, color: DJ.red, weight: 600),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                  DjField(
-                    label: 'Where do you work? (optional)',
-                    helper: 'Add up to 10 areas, or skip this: jobs reach you based on where you are.',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DjInput(
-                                controller: _areaController,
-                                hint: 'e.g. East Legon or Adenta',
-                                onSubmitted: (_) => _addArea(),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconBtn(
-                              Symbols.add_rounded,
-                              bg: DJ.navy,
-                              color: DJ.paper,
-                              size: 44,
-                              onTap: _areas.length < 10 ? _addArea : null,
-                            ),
-                          ],
-                        ),
-                        if (_areas.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                      if (options.regions.isNotEmpty)
+                        DjField(
+                          key: _regionKey,
+                          label: 'Your region',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (final area in _areas)
-                                DjChip(
-                                  area,
-                                  active: true,
-                                  icon: Symbols.close_rounded,
-                                  onTap: () =>
-                                      setState(() => _areas.remove(area)),
+                              DjCard(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 4,
+                                ),
+                                border:
+                                    _attemptedContinue && _regionCode.isEmpty
+                                    ? DJ.red
+                                    : null,
+                                borderWidth:
+                                    _attemptedContinue && _regionCode.isEmpty
+                                    ? 2
+                                    : 1,
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: _regionCode.isEmpty
+                                        ? null
+                                        : _regionCode,
+                                    isExpanded: true,
+                                    hint: Text(
+                                      'Choose your region',
+                                      style: dj(14, color: DJ.mute),
+                                    ),
+                                    items: [
+                                      for (final r in options.regions)
+                                        DropdownMenuItem(
+                                          value: r.code,
+                                          child: Text(
+                                            r.name,
+                                            style: dj(14, weight: 650),
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: (code) => setState(() {
+                                      _regionCode = code ?? _regionCode;
+                                      // A district from another region no longer fits.
+                                      final d = options.districts
+                                          .where((d) => d.code == _districtCode)
+                                          .firstOrNull;
+                                      if (d != null &&
+                                          d.region.isNotEmpty &&
+                                          d.region != _regionCode) {
+                                        _districtCode = '';
+                                      }
+                                    }),
+                                  ),
+                                ),
+                              ),
+                              if (_attemptedContinue && _regionCode.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 7),
+                                  child: Text(
+                                    'Choose your region',
+                                    style: dj(12.5, color: DJ.red, weight: 600),
+                                  ),
                                 ),
                             ],
                           ),
+                        ),
+                      if (options.districts.isNotEmpty)
+                        DjField(
+                          key: _districtKey,
+                          label: 'Your district',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              DjCard(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                border:
+                                    _attemptedContinue && _districtCode.isEmpty
+                                    ? DJ.red
+                                    : null,
+                                borderWidth:
+                                    _attemptedContinue && _districtCode.isEmpty
+                                    ? 2
+                                    : 1,
+                                onTap: () => _chooseDistrict(options.districts),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Symbols.location_on_rounded,
+                                      size: 20,
+                                      color: DJ.mute,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _districtCode.isEmpty
+                                            ? 'Choose your district'
+                                            : options.districts
+                                                      .where(
+                                                        (district) =>
+                                                            district.code ==
+                                                            _districtCode,
+                                                      )
+                                                      .firstOrNull
+                                                      ?.name ??
+                                                  'Choose your district',
+                                        style: dj(
+                                          14,
+                                          weight: _districtCode.isEmpty
+                                              ? 500
+                                              : 700,
+                                          color: _districtCode.isEmpty
+                                              ? DJ.mute
+                                              : DJ.navy,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      Symbols.keyboard_arrow_down_rounded,
+                                      color: DJ.mute,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (_attemptedContinue && _districtCode.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 7),
+                                  child: Text(
+                                    'Choose your district',
+                                    style: dj(12.5, color: DJ.red, weight: 600),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    DjField(
+                      label: 'Where do you work? (optional)',
+                      helper: 'Add up to 10 areas, or skip this: jobs reach you based on where you are.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DjInput(
+                                  controller: _areaController,
+                                  hint: 'e.g. East Legon or Adenta',
+                                  onSubmitted: (_) => _addArea(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconBtn(
+                                Symbols.add_rounded,
+                                bg: DJ.navy,
+                                color: DJ.paper,
+                                size: 44,
+                                onTap: _areas.length < 10 ? _addArea : null,
+                              ),
+                            ],
+                          ),
+                          if (_areas.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final area in _areas)
+                                  DjChip(
+                                    area,
+                                    active: true,
+                                    icon: Symbols.close_rounded,
+                                    onTap: () =>
+                                        setState(() => _areas.remove(area)),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  DjField(
-                    key: _yearsKey,
-                    label: 'Years of experience',
-                    helper: 'Enter 0 if you’re new to this work.',
-                    bottom: 0,
-                    child: DjInput(
-                      controller: _yearsController,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      hint: 'e.g. 5',
-                      prefixIcon: Symbols.work_history_rounded,
-                      error: _attemptedContinue && !_yearsOk
-                          ? 'Enter a whole number of years'
-                          : null,
-                      onChanged: (_) => setState(() {}),
+                    DjField(
+                      key: _yearsKey,
+                      label: 'Years of experience',
+                      helper: 'Enter 0 if you’re new to this work.',
+                      bottom: 0,
+                      child: DjInput(
+                        controller: _yearsController,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        hint: 'e.g. 5',
+                        prefixIcon: Symbols.work_history_rounded,
+                        error: _attemptedContinue && !_yearsOk
+                            ? 'Enter a whole number of years'
+                            : null,
+                        onChanged: (_) => setState(() {}),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             FooterBar(

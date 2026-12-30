@@ -3,9 +3,8 @@ import 'package:djobs/core/api/api_client.dart';
 /// Every endpoint the app uses, one method each, named after the API's
 /// operationId. Money is in pesewas. [key] is an idempotency key: make one with
 /// [ApiClient.newKey] per action and reuse it when retrying.
-///
-/// Push-token registration is left out until the app has an FCM integration.
 class DjobsApi {
+
   DjobsApi(this.c, {ApiClient? pay}) : pay = pay ?? c;
   final ApiClient c;
 
@@ -167,7 +166,28 @@ class DjobsApi {
   );
   Future<Json> getMyArtisanProfile() => c.get('/artisans/me');
 
+  /// Saves this phone's push token for the signed-in user (upsert by device_id).
+  /// 404 until the backend adds it: the app then tries again on the next launch.
+  Future<Json> registerDevice({
+    required String token,
+    required String platform,
+    required String appVersion,
+    required String deviceId,
+  }) => c.post(
+    '/me/devices',
+    body: {
+      'token': token,
+      'platform': platform,
+      'app_version': appVersion,
+      'device_id': deviceId,
+    },
+  );
+
+  /// Forgets this phone's push token (on sign-out).
+  Future<Json> removeDevice(String deviceId) => c.delete('/me/devices/$deviceId');
+
   /// Where the reference check stands (the same block as in GET /artisans/me).
+
   Future<Json> getMyReference() => c.get('/artisans/me/reference');
 
   // ───── v1.0.3: profiles, cancels, chat, account closure, contact ─────

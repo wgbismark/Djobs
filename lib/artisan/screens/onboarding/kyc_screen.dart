@@ -1077,7 +1077,6 @@ class _KycScreenState extends State<KycScreen> {
           },
           // partner_code or pm_account_id, never both; neither = D-JOBS supports them.
           ..._partner.body,
-
         }, key: _submissionKey);
       }
 
@@ -1137,7 +1136,12 @@ class _KycScreenState extends State<KycScreen> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final c = _partnerField.currentContext;
           if (mounted && c != null) {
-            Scrollable.ensureVisible(c, alignment: .15, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+            Scrollable.ensureVisible(
+              c,
+              alignment: .15,
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+            );
           }
         });
       }
@@ -1237,184 +1241,191 @@ class _KycScreenState extends State<KycScreen> {
             ),
             const OnboardingProgress(step: 2),
             Expanded(
-              child: ListView(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
-                children: [
-                  Text(
-                    widget.resubmission
-                        ? 'Send the requested documents'
-                        : 'Get your verified card',
-                    style: h2Style,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.resubmission
-                        ? (me.registration?.nextStep ==
-                                      ArtisanRegistration.sendMore &&
-                                  me.registration!.message.isNotEmpty
-                              ? me.registration!.message
-                              : me.kycInfoRequest ??
-                                    'Upload the documents requested by our verification team.')
-                        : 'Enter your Ghana Card number, take a selfie and add proof of your work. Our team reviews it before you go live.',
-                    style: leadStyle,
-                  ),
-                  const SizedBox(height: 22),
-                  if (!widget.resubmission) ...[
-                    DjField(
-                      key: _cardField,
-                      label: 'Ghana Card number',
-                      helper: 'Type the 10 numbers after GHA-. The dash is added for you.',
-                      child: DjInput(
-                        controller: _card,
-                        hint: 'GHA-712345678-9',
-                        prefixIcon: Symbols.badge_rounded,
-                        mono: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [GhanaCardFormatter()],
-                        error: _showMissing && _card.text.trim().isEmpty
-                            ? 'Enter your Ghana Card number'
-                            : (_card.text.isNotEmpty &&
-                                          _card.text.length >= 15 ||
-                                      _showMissing) &&
-                                  !_cardOk
-                            ? 'Check the format: GHA-#########-#'
-                            : null,
-                        onChanged: (_) => setState(() {}),
-                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.resubmission
+                          ? 'Send the requested documents'
+                          : 'Get your verified card',
+                      style: h2Style,
                     ),
-                    DjField(
-                      key: _momoField,
-                      label: 'Payout mobile money',
-                      helper: 'Choose your network and the number where you receive earnings.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: DjCard(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 3,
-                                  ),
-                                  border: _showMissing && _network == null
-                                      ? DJ.red
-                                      : null,
-                                  borderWidth: _showMissing && _network == null
-                                      ? 2
-                                      : 1,
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      value: _network,
-                                      isExpanded: true,
-                                      hint: Text(
-                                        'Network',
-                                        style: dj(13, color: DJ.mute),
-                                      ),
-                                      items: [
-                                        for (final network in const [
-                                          ('mtn', 'MTN'),
-                                          ('telecel', 'Telecel'),
-                                          ('airteltigo', 'AirtelTigo'),
-                                        ])
-                                          DropdownMenuItem(
-                                            value: network.$1,
-                                            child: Text(
-                                              network.$2,
-                                              style: dj(13, weight: 650),
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.resubmission
+                          ? (me.registration?.nextStep ==
+                                        ArtisanRegistration.sendMore &&
+                                    me.registration!.message.isNotEmpty
+                                ? me.registration!.message
+                                : me.kycInfoRequest ??
+                                      'Upload the documents requested by our verification team.')
+                          : 'Enter your Ghana Card number, take a selfie and add proof of your work. Our team reviews it before you go live.',
+                      style: leadStyle,
+                    ),
+                    const SizedBox(height: 22),
+                    if (!widget.resubmission) ...[
+                      DjField(
+                        key: _cardField,
+                        label: 'Ghana Card number',
+                        helper: 'Type the 10 numbers after GHA-. The dash is added for you.',
+                        child: DjInput(
+                          controller: _card,
+                          hint: 'GHA-712345678-9',
+                          prefixIcon: Symbols.badge_rounded,
+                          mono: true,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [GhanaCardFormatter()],
+                          error: _showMissing && _card.text.trim().isEmpty
+                              ? 'Enter your Ghana Card number'
+                              : (_card.text.isNotEmpty &&
+                                            _card.text.length >= 15 ||
+                                        _showMissing) &&
+                                    !_cardOk
+                              ? 'Check the format: GHA-#########-#'
+                              : null,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      DjField(
+                        key: _momoField,
+                        label: 'Payout mobile money',
+                        helper: 'Choose your network and the number where you receive earnings.',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 2,
+                                  child: DjCard(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 3,
+                                    ),
+                                    border: _showMissing && _network == null
+                                        ? DJ.red
+                                        : null,
+                                    borderWidth:
+                                        _showMissing && _network == null
+                                        ? 2
+                                        : 1,
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: _network,
+                                        isExpanded: true,
+                                        hint: Text(
+                                          'Network',
+                                          style: dj(13, color: DJ.mute),
+                                        ),
+                                        items: [
+                                          for (final network in const [
+                                            ('mtn', 'MTN'),
+                                            ('telecel', 'Telecel'),
+                                            ('airteltigo', 'AirtelTigo'),
+                                          ])
+                                            DropdownMenuItem(
+                                              value: network.$1,
+                                              child: Text(
+                                                network.$2,
+                                                style: dj(13, weight: 650),
+                                              ),
                                             ),
-                                          ),
-                                      ],
-                                      onChanged: (value) =>
-                                          setState(() => _network = value),
+                                        ],
+                                        onChanged: (value) =>
+                                            setState(() => _network = value),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 3,
-                                child: DjInput(
-                                  controller: _momo,
-                                  hint: '024 555 0127',
-                                  keyboardType: TextInputType.phone,
-                                  inputFormatters: [GhanaPhoneFormatter()],
-                                  error: _showMissing && !_momoNumberOk
-                                      ? (_momo.text.trim().isEmpty
-                                            ? 'Enter your MoMo number'
-                                            : 'Check the number')
-                                      : null,
-                                  onChanged: (_) => setState(() {}),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 3,
+                                  child: DjInput(
+                                    controller: _momo,
+                                    hint: '024 555 0127',
+                                    keyboardType: TextInputType.phone,
+                                    inputFormatters: [GhanaPhoneFormatter()],
+                                    error: _showMissing && !_momoNumberOk
+                                        ? (_momo.text.trim().isEmpty
+                                              ? 'Enter your MoMo number'
+                                              : 'Check the number')
+                                        : null,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          if (_showMissing && _network == null)
-                            _missingNote('Choose your MoMo network.'),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (!widget.resubmission) _spotCard(),
-                  if (!widget.resubmission)
-                    Padding(
-                      key: _partnerField,
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: PartnerManagerStep(
-                        choice: _partner,
-                        lat: _spot?.latitude,
-                        lng: _spot?.longitude,
-                        district: context.read<SessionStore>().me?.districtCode,
-                        showMissing: _showMissing,
-                        enabled: !_busy,
-                        onChanged: (c) => setState(() => _partner = c),
-                        onYouAreAPartnerManager: _partnerManagerNotice,
-                      ),
-                    ),
-                  _faceCard(),
-                  // After the face check its photo is the selfie: only ask if the server still wants one.
-                  if (!_faceDone || _selfieNeeded)
-                    _documentCard(
-                      'selfie',
-                      Symbols.face_rounded,
-                      'Selfie',
-                      _faceDone
-                          ? 'Take one quick photo of your face now'
-                          : 'Or do the face check above instead',
-                    ),
-                  _documentCard(
-                    'proof_of_work',
-                    Symbols.construction_rounded,
-                    'Work photos',
-                    'Photos of past jobs',
-                    multiple: true,
-                  ),
-                  _documentCard(
-                    'certificate',
-                    Symbols.workspace_premium_rounded,
-                    'Certificate instead',
-                    'Photo of your certificate',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    ErrorBanner(_error!),
-                  ],
-                  const SizedBox(height: 4),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Symbols.lock_rounded, size: 17, color: DJ.mute),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Each image must be 5 MB or smaller. Your location and verification documents are for the D-JOBS team, not customers.',
-                          style: dj(12.5, color: DJ.mute, height: 1.45),
+                              ],
+                            ),
+                            if (_showMissing && _network == null)
+                              _missingNote('Choose your MoMo network.'),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                ],
+                    if (!widget.resubmission) _spotCard(),
+                    if (!widget.resubmission)
+                      Padding(
+                        key: _partnerField,
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: PartnerManagerStep(
+                          choice: _partner,
+                          lat: _spot?.latitude,
+                          lng: _spot?.longitude,
+                          district: context
+                              .read<SessionStore>()
+                              .me
+                              ?.districtCode,
+                          showMissing: _showMissing,
+                          enabled: !_busy,
+                          onChanged: (c) => setState(() => _partner = c),
+                          onYouAreAPartnerManager: _partnerManagerNotice,
+                        ),
+                      ),
+                    _faceCard(),
+                    // After the face check its photo is the selfie: only ask if the server still wants one.
+                    if (!_faceDone || _selfieNeeded)
+                      _documentCard(
+                        'selfie',
+                        Symbols.face_rounded,
+                        'Selfie',
+                        _faceDone
+                            ? 'Take one quick photo of your face now'
+                            : 'Or do the face check above instead',
+                      ),
+                    _documentCard(
+                      'proof_of_work',
+                      Symbols.construction_rounded,
+                      'Work photos',
+                      'Photos of past jobs',
+                      multiple: true,
+                    ),
+                    _documentCard(
+                      'certificate',
+                      Symbols.workspace_premium_rounded,
+                      'Certificate instead',
+                      'Photo of your certificate',
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      ErrorBanner(_error!),
+                    ],
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Symbols.lock_rounded, size: 17, color: DJ.mute),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Each image must be 5 MB or smaller. Your location and verification documents are for the D-JOBS team, not customers.',
+                            style: dj(12.5, color: DJ.mute, height: 1.45),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             FooterBar(

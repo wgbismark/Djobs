@@ -34,6 +34,8 @@ void main() {
       'soft': const UpdatePlan(PlanKind.soft, installed: '1.0.31', config: UpdateConfig(latest: '1.0.32', message: 'New: choose your partner manager, ask for help, and see photos before you send them.'), features: [Feature('handshake', 'Choose your partner manager', 'By code, from a list, or none.'), Feature('support', 'Ask for help', 'Answers in the app and by SMS.')]),
       'forced': const UpdatePlan(PlanKind.forced, installed: '1.0.20', config: UpdateConfig(latest: '1.0.32', min: '1.0.27')),
       'whatsnew': UpdatePlan(PlanKind.whatsNew, installed: '1.0.32', features: whatsNew['1.0.32']!),
+      'banner': const UpdatePlan(PlanKind.soft, installed: '1.0.33'),
+
     };
     for (final dark in [false, true]) {
       for (final e in plans.entries) {
@@ -43,7 +45,19 @@ void main() {
           providers: [ChangeNotifierProvider(create: (_) => RoleStore()), ChangeNotifierProvider(create: (_) => ThemeStore())],
           child: RepaintBoundary(
             key: key,
-            child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildTheme(), home: Stack(children: [const RoleChooserScreen(), Positioned.fill(child: UpdateLayer(plan: e.value, onLater: () {}, onDone: () {}))])),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(),
+              home: Stack(
+                children: [
+                  const RoleChooserScreen(),
+                  if (e.key == 'banner')
+                    Positioned(top: 0, left: 0, right: 0, child: PushBanner(note: const PushNote('Kofi accepted your job', 'He is on his way to East Legon. You can follow him on the map.', {'type': 'job'}), onTap: () {}, onDismiss: () {}))
+                  else
+                    Positioned.fill(child: UpdateLayer(plan: e.value, onLater: () {}, onDone: () {})),
+                ],
+              ),
+            ),
           ),
         ));
         for (var i = 0; i < 8; i++) {

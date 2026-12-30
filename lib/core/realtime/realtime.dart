@@ -41,6 +41,12 @@ class Realtime extends ChangeNotifier {
   final _events = StreamController<LiveEvent>.broadcast();
   Stream<LiveEvent> get events => _events.stream;
 
+  /// A push notification arrived (or was tapped): screens refresh as for a live event.
+  void inject(LiveEvent e) {
+    if (!_events.isClosed) _events.add(e);
+  }
+
+
   WebSocket? _ws;
   String? _user;
   Timer? _ping, _retry;

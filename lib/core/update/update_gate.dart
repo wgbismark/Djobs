@@ -6,7 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
+import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
+
+import 'package:djobs/core/api/djobs_api.dart';
 import 'package:djobs/core/auth/account.dart';
+import 'package:djobs/core/realtime/realtime.dart';
 import 'package:djobs/core/state/role_store.dart';
 import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/update/push.dart';
@@ -51,15 +55,64 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
       _account = context.read<AccountStore>()..addListener(_signedIn);
       WidgetsBinding.instance.addPostFrameCallback((_) => _signedIn());
     } catch (_) {}
+    // Job and payment pushes: a banner while the app is open; tapped, the screen refreshes.
+    UpdatePush.onForeground = _showBanner;
+    UpdatePush.onOpen = _refreshFor;
   }
 
+  bool _wasIn = false;
+
   void _signedIn() {
-    if (_account?.user != null) UpdatePush.askAfterSignIn();
+    final inNow = _account?.user != null;
+    if (inNow == _wasIn) return;
+    _wasIn = inNow;
+    DjobsApi? api;
+    try {
+      api = context.read<DjobsApi>();
+    } catch (_) {}
+    if (inNow) {
+      UpdatePush.askAfterSignIn().then((_) {
+        if (api != null) UpdatePush.register(api);
+      });
+    } else if (api != null) {
+      UpdatePush.signedOut(api);
+    }
+  }
+
+  PushNote? _banner;
+  Timer? _bannerTimer;
+
+  void _showBanner(RemoteMessage m) {
+    final title = m.notification?.title ?? '${m.data['title'] ?? ''}';
+    final body = m.notification?.body ?? '${m.data['body'] ?? ''}';
+    if (!mounted || (title.trim().isEmpty && body.trim().isEmpty)) return;
+    HapticFeedback.lightImpact();
+    _bannerTimer?.cancel();
+    setState(() => _banner = PushNote(title.trim(), body.trim(), m.data));
+    _bannerTimer = Timer(const Duration(seconds: 5), _hideBanner);
+    _refreshFor(m.data); // the screen shows the change at once
+  }
+
+  void _hideBanner() {
+    _bannerTimer?.cancel();
+    if (mounted && _banner != null) setState(() => _banner = null);
+  }
+
+  /// Same as a live event: the job, payment or case screens look again now.
+  void _refreshFor(Map<String, dynamic> data) {
+    try {
+      context.read<Realtime>().inject(
+        LiveEvent('${data['type'] ?? 'push'}', Map<String, dynamic>.from(data)),
+      );
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _first?.cancel();
+    _bannerTimer?.cancel();
+    UpdatePush.onForeground = null;
+    UpdatePush.onOpen = null;
     _account?.removeListener(_signedIn);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -135,7 +188,176 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
                   ),
           ),
         ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: AnimatedSwitcher(
+            duration: Duration(milliseconds: calm(context) ? 0 : 420),
+            reverseDuration: Duration(milliseconds: calm(context) ? 0 : 240),
+            transitionBuilder: (c, a) => SlideTransition(
+              position: Tween(begin: const Offset(0, -1.2), end: Offset.zero)
+                  .animate(
+                    CurvedAnimation(
+                      parent: a,
+                      curve: Curves.easeOutBack,
+                      reverseCurve: Curves.easeInCubic,
+                    ),
+                  ),
+              child: FadeTransition(opacity: a, child: c),
+            ),
+            child: _banner == null || _plan != null
+                ? const SizedBox.shrink(key: ValueKey('no-banner'))
+                : PushBanner(
+                    key: ValueKey(_banner),
+                    note: _banner!,
+                    onTap: () {
+                      _refreshFor(_banner!.data);
+                      _hideBanner();
+                    },
+                    onDismiss: _hideBanner,
+                  ),
+          ),
+        ),
       ],
+    ),
+  );
+}
+
+/// A push shown inside the app.
+class PushNote {
+  const PushNote(this.title, this.body, this.data);
+  final String title, body;
+  final Map<String, dynamic> data;
+}
+
+/// Like a phone notification, inside the app: slides down, swipe up or wait 5 s.
+class PushBanner extends StatelessWidget {
+  const PushBanner({
+    super.key,
+    required this.note,
+    required this.onTap,
+    required this.onDismiss,
+  });
+  final PushNote note;
+  final VoidCallback onTap, onDismiss;
+
+  IconData get _icon => switch ('${note.data['type'] ?? ''}') {
+    'payment' || 'payout' => Symbols.payments_rounded,
+    'job' || 'estimate' || 'booking' => Symbols.work_rounded,
+    'chat' || 'message' => Symbols.chat_rounded,
+    'case' => Symbols.support_agent_rounded,
+    _ => Symbols.notifications_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Dismissible(
+            key: ValueKey(note),
+            direction: DismissDirection.up,
+            onDismissed: (_) => onDismiss(),
+            child: Material(
+              type: MaterialType.transparency,
+              child: GestureDetector(
+                onTap: onTap,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+                      decoration: BoxDecoration(
+                        color:
+                            (DJ.isDark ? const Color(0xFF1C2A33) : Colors.white)
+                                .withValues(alpha: .92),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: DJ.line.withValues(alpha: .6),
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x33000000),
+                            blurRadius: 30,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              gradient: DJ.heroGradient,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              _icon,
+                              color: DJ.gold,
+                              size: 22,
+                              fill: 1,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        note.title.isEmpty
+                                            ? 'D-JOBS'
+                                            : note.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: dj(
+                                          14.5,
+                                          weight: 800,
+                                          color: DJ.navy,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'now',
+                                      style: dj(11.5, color: DJ.mute),
+                                    ),
+                                  ],
+                                ),
+                                if (note.body.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    note.body,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: dj(
+                                      13.5,
+                                      color: DJ.mute,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

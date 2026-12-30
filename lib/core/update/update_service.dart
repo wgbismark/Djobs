@@ -35,36 +35,40 @@ class Feature {
   }
 }
 
+/// What's new in this release (shown once after updating).
+const _latestNews = <Feature>[
+  Feature(
+    'bell',
+    'Never miss an update',
+    'D-JOBS now tells you when a new version is ready, so you always have the latest features.',
+  ),
+  Feature(
+    'handshake',
+    'Choose your partner manager',
+    'Artisans can type a partner manager’s code, pick one nearby, or register without one, from anywhere in Ghana.',
+  ),
+  Feature(
+    'support',
+    'Ask for help',
+    'Approved artisans can ask their partner manager a question and get the answer in the app and by SMS.',
+  ),
+  Feature(
+    'photo',
+    'See it before you send it',
+    'Every photo you take opens full screen first, so you can retake a blurry one or remove a mistake.',
+  ),
+  Feature(
+    'camera',
+    'Photos of the finished work',
+    'Artisans can add photos and a short video when they finish; customers see them before confirming.',
+  ),
+];
+
 /// What's new in each version, shown once on the first launch after updating.
 /// Add the next version here with each release.
 const whatsNew = <String, List<Feature>>{
-  '1.0.32': [
-    Feature(
-      'bell',
-      'Never miss an update',
-      'D-JOBS now tells you when a new version is ready, so you always have the latest features.',
-    ),
-    Feature(
-      'handshake',
-      'Choose your partner manager',
-      'Artisans can type a partner manager’s code, pick one nearby, or register without one, from anywhere in Ghana.',
-    ),
-    Feature(
-      'support',
-      'Ask for help',
-      'Approved artisans can ask their partner manager a question and get the answer in the app and by SMS.',
-    ),
-    Feature(
-      'photo',
-      'See it before you send it',
-      'Every photo you take opens full screen first, so you can retake a blurry one or remove a mistake.',
-    ),
-    Feature(
-      'camera',
-      'Photos of the finished work',
-      'Artisans can add photos and a short video when they finish; customers see them before confirming.',
-    ),
-  ],
+  '1.0.32': _latestNews,
+  '1.0.33': _latestNews,
 };
 
 /// The Remote Config values (edited by the owner in the Firebase console).
