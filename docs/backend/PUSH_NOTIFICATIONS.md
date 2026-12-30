@@ -1,6 +1,6 @@
 # Push notifications: what the backend needs to build
 
-The app (from version 1.0.32) is ready. It already:
+The app (from version 1.0.33) is ready. It already:
 
 - registers each phone's push token with `POST /v1/me/devices` after sign-in (it gets 404 today and simply tries again on the next launch), and again whenever the token changes;
 - calls `DELETE /v1/me/devices/{device_id}` on sign-out;
@@ -20,7 +20,7 @@ Body sent by the app:
 {
   "token": "<FCM registration token>",
   "platform": "android",
-  "app_version": "1.0.32",
+  "app_version": "1.0.33",
   "device_id": "<the same device_id the app sends at sign-in>"
 }
 ```
