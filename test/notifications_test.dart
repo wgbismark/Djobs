@@ -98,7 +98,15 @@ void main() {
       expect(find.text('You’re all caught up'), findsOneWidget);
     });
 
+    testWidgets('the server has no notifications yet (404): "coming soon", no error', (t) async {
+      final store = await pump(t, (r) => _j({'detail': 'Not found'}, 404));
+      expect(find.text('Notifications are coming soon'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      expect(store.unread('artisan'), 0);
+    });
+
     testWidgets('the list fails: a clear message and Try again', (t) async {
+
       await pump(t, (r) => _j({'detail': 'Server trouble'}, 500));
       expect(find.text('Couldn’t load'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);

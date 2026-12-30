@@ -128,6 +128,28 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+    unawaited(_prepare());
+  }
+
+  /// On iPhone, face detection is used only when the app carries ML Kit's face
+  /// models (a missing bundle would crash natively, which Dart can't catch);
+  /// otherwise the button and timed pictures are used.
+  static const _faceMl = MethodChannel('djobs/face_ml');
+  static Future<bool> _modelsReady() async {
+    if (!Platform.isIOS) return true;
+    try {
+      return await _faceMl
+              .invokeMethod<bool>('ready')
+              .timeout(const Duration(seconds: 3)) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _prepare() async {
+    if (_ml && !await _modelsReady()) _ml = false;
+    if (!mounted) return;
     if (_ml) {
       try {
         _detector = FaceDetector(
@@ -142,7 +164,7 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
         _ml = false;
       }
     }
-    unawaited(_open());
+    await _open();
   }
 
   @override
