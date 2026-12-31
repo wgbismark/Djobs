@@ -412,7 +412,7 @@ class _UpdateLayerState extends State<UpdateLayer> {
       _opening = true;
       _storeError = null;
     });
-    final ok = await UpdateService.openStore(widget.plan.config.storeUrl);
+    final ok = await startUpdate(widget.plan);
     if (!mounted) return;
     setState(() {
       _opening = false;

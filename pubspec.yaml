@@ -2,7 +2,7 @@ name: djobs
 description: "D-JOBS — customer and artisan apps in one."
 publish_to: 'none'
 
-version: 1.0.36+38
+version: 1.0.37+39
 
 environment:
   sdk: ^3.14.0
@@ -34,6 +34,7 @@ dependencies:
   firebase_messaging: ^17.2.0
   package_info_plus: ^10.2.2
   google_mlkit_face_detection: ^1.0.3
+  in_app_update: ^5.0.0
 
 dev_dependencies:
   integration_test:

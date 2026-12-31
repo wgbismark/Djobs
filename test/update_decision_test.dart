@@ -6,11 +6,18 @@ import 'package:djobs/core/update/update_decision.dart';
 import 'package:djobs/core/update/update_gate.dart';
 import 'package:djobs/core/update/update_service.dart';
 
-UpdateService _svc({required String installed, UpdateConfig? config, Map<String, String>? store, DateTime? now}) => UpdateService(
+UpdateService _svc({
+  required String installed,
+  UpdateConfig? config,
+  Map<String, String>? store,
+  DateTime? now,
+  Future<StoreInfo?> Function(String installed)? shop,
+}) => UpdateService(
   installed: () async => installed,
   load: () async => config,
   prefs: UpdatePrefs.memory(store),
   now: () => now ?? DateTime(2026, 12, 30, 10),
+  store: shop ?? (_) async => null,
 );
 
 void main() {
@@ -82,7 +89,52 @@ void main() {
       expect(Feature.fromJson('[{"icon":"bell"}]'), isEmpty);
     });
 
+    test('automatic: the store says a newer version is live → Update available, no Firebase step', () async {
+      final prefs = <String, String>{};
+      Future<StoreInfo?> play(String _) async => const StoreInfo(available: true, key: 'play:40', playFlow: true);
+      final s = _svc(installed: '1.0.36', store: prefs, shop: play);
+      final p = await s.check(usedBefore: true);
+      expect(p!.kind, PlanKind.soft);
+      expect(p.playFlow, isTrue, reason: 'Update opens Google Play’s own update screen');
+      expect(p.laterKey, 'play:40');
+      await s.later(p);
+      expect(await s.check(usedBefore: true), isNull, reason: 'Later: not again today for this version');
+      final next = _svc(installed: '1.0.36', store: prefs, shop: (_) async => const StoreInfo(available: true, key: 'play:41'));
+      expect((await next.check(usedBefore: true))!.kind, PlanKind.soft, reason: 'a newer one asks again');
+    });
+
+    test('automatic (iPhone): the App Store version and link are used', () async {
+      final p = await _svc(
+        installed: '1.0.34',
+        shop: (_) async => const StoreInfo(available: true, version: '1.0.36', key: '1.0.36', url: 'https://apps.apple.com/app/id6849558369'),
+      ).check(usedBefore: true);
+      expect(p!.config.latest, '1.0.36');
+      expect(p.config.storeUrl, 'https://apps.apple.com/app/id6849558369');
+    });
+
+    test('Firebase already says soft: the store is not asked (never two prompts)', () async {
+      var asked = 0;
+      final p = await _svc(
+        installed: '1.0.31',
+        config: const UpdateConfig(latest: '1.0.33'),
+        shop: (_) async {
+          asked++;
+          return const StoreInfo(available: true, key: 'play:40');
+        },
+      ).check(usedBefore: true);
+      expect(p!.config.latest, '1.0.33');
+      expect(asked, 0);
+    });
+
+    test('store up to date, or it cannot tell: nothing shown; forced still comes from Firebase', () async {
+      expect(await _svc(installed: '1.0.31', shop: (_) async => const StoreInfo(available: false)).check(usedBefore: true), isNull);
+      expect(await _svc(installed: '1.0.31', shop: (_) async => null).check(usedBefore: true), isNull);
+      final f = await _svc(installed: '1.0.20', config: const UpdateConfig(min: '1.0.27'), shop: (_) async => null).check(usedBefore: true);
+      expect(f!.kind, PlanKind.forced);
+    });
+
     test('which pushes are about an update', () {
+
       expect(UpdatePush.isUpdate({'type': 'app_update'}), isTrue);
       expect(UpdatePush.isUpdate({'store_url': 'https://x'}), isTrue);
       expect(UpdatePush.isUpdate({}, title: 'D-JOBS has an update'), isTrue);
