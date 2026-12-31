@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 
@@ -23,7 +24,6 @@ import 'package:djobs/artisan/widgets/reference_status.dart';
 import 'package:djobs/core/cases/cases.dart';
 import 'package:djobs/core/widgets/ui.dart';
 import 'package:djobs/core/auth/face_check_screen.dart';
-import 'package:djobs/artisan/screens/profile/profile_screen.dart';
 import 'package:djobs/artisan/screens/shell.dart';
 import 'package:djobs/artisan/screens/jobs/job_sheets.dart';
 import 'package:djobs/artisan/screens/jobs/post_detail_screen.dart';
@@ -209,204 +209,334 @@ class _Header extends StatelessWidget {
   final WorkStore w;
   final ArtisanProfile me;
 
+  static const _green = Color(0xFF34D399);
+
+  IconData get _timeIcon {
+    final h = DateTime.now().hour;
+    if (h < 12) return Symbols.wb_sunny_rounded;
+    if (h < 17) return Symbols.partly_cloudy_day_rounded;
+    return Symbols.dark_mode_rounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
-    return Container(
-      padding: EdgeInsets.fromLTRB(20, top + 12, 20, 20),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [DJ.heroA, DJ.heroB],
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Tap(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    PersonAvatar(
-                      id: me.id,
-                      photoUrl: me.photoUrl,
-                      initials: me.initials,
-                      tone: DJ.brandTeal,
-                      size: 46,
-                    ),
-                    Positioned(
-                      right: -1,
-                      bottom: -1,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: w.online
-                              ? const Color(0xFF3DDC84)
-                              : DJ.cream.withValues(alpha: .5),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: DJ.ink, width: 2.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greet,
-                      style: dj(
-                        13,
-                        weight: 600,
-                        color: DJ.cream.withValues(alpha: .65),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            me.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: dj(18, weight: 800, color: DJ.cream),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          Symbols.verified_rounded,
-                          size: 18,
-                          fill: 1,
-                          color: DJ.gold,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (signedInHere(context))
-                NotificationBell(
-                  side: 'artisan',
-                  builder: (_, n) => BellBadge(
-                    count: n,
-                    child: IconBtn(
-                      Symbols.notifications_rounded,
-                      bg: DJ.cream.withValues(alpha: .08),
-                      color: DJ.cream,
-                      iconSize: 20,
-                      size: 40,
-                      onTap: () => openNotifications(context, 'artisan'),
-                    ),
-                  ),
-                ),
-              if (!w.real)
-                IconBtn(
-                  Symbols.science_rounded,
-
-                  bg: DJ.cream.withValues(alpha: .08),
-                  color: DJ.cream,
-                  iconSize: 20,
-                  size: 40,
-                  onTap: () => showSimPanel(context),
-                ),
-            ],
+    final on = w.online;
+    final today = DateFormat('EEE d MMM').format(DateTime.now());
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0A2733), DJ.heroA, DJ.heroB],
           ),
-          const SizedBox(height: 18),
-          // Availability row with a proper switch.
-          Tap(
-            scale: .985,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              w.setOnline(!w.online);
-            },
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-              decoration: BoxDecoration(
-                color: DJ.cream.withValues(alpha: .07),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: DJ.cream.withValues(alpha: .1)),
+        ),
+        child: Stack(
+          children: [
+            // Soft brand glows behind everything.
+            Positioned(
+              top: -70,
+              right: -50,
+              child: _Glow(color: DJ.gold.withValues(alpha: .22), size: 220),
+            ),
+            Positioned(
+              bottom: -90,
+              left: -60,
+              child: _Glow(
+                color: DJ.brandTeal.withValues(alpha: .45),
+                size: 260,
               ),
-              child: Row(
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, top + 12, 20, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child: w.online
-                        ? PulseDot(
-                            key: const ValueKey('on'),
-                            color: const Color(0xFF3DDC84),
-                            size: 8,
-                          )
-                        : Icon(
-                            Symbols.do_not_disturb_on_rounded,
-                            key: const ValueKey('off'),
-                            size: 18,
-                            color: DJ.cream.withValues(alpha: .6),
+                  Row(
+                    children: [
+                      Tap(
+                        onTap: () => ArtisanShell.goTab(context, 4),
+                        child: Semantics(
+                          button: true,
+                          label: 'Open my profile',
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            padding: const EdgeInsets.all(2.5),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: on
+                                  ? const LinearGradient(
+                                      colors: [_green, Color(0xFF10B981)],
+                                    )
+                                  : LinearGradient(
+                                      colors: [
+                                        DJ.cream.withValues(alpha: .35),
+                                        DJ.cream.withValues(alpha: .15),
+                                      ],
+                                    ),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF0E3242),
+                                shape: BoxShape.circle,
+                              ),
+                              child: PersonAvatar(
+                                id: me.id,
+                                photoUrl: me.photoUrl,
+                                initials: me.initials,
+                                tone: DJ.brandTeal,
+                                size: 46,
+                              ),
+                            ),
                           ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          w.online ? 'Online' : 'Offline',
-                          style: dj(15.5, weight: 800, color: DJ.cream),
                         ),
-                        Text(
-                          w.online
-                              ? 'Receiving jobs near you'
-                              : 'Not receiving new jobs',
-                          style: dj(
-                            12.5,
-                            color: DJ.cream.withValues(alpha: .6),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  _timeIcon,
+                                  size: 15,
+                                  color: DJ.gold,
+                                  fill: 1,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    '$greet · $today',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: dj(
+                                      12.5,
+                                      weight: 650,
+                                      color: DJ.cream.withValues(alpha: .72),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    me.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: djDisplay(
+                                      20,
+                                      weight: 800,
+                                      color: DJ.cream,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Symbols.verified_rounded,
+                                  size: 19,
+                                  fill: 1,
+                                  color: DJ.gold,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (signedInHere(context))
+                        NotificationBell(
+                          side: 'artisan',
+                          builder: (_, n) => BellBadge(
+                            count: n,
+                            child: _GlassButton(
+                              icon: Symbols.notifications_rounded,
+                              label: 'Notifications',
+                              onTap: () =>
+                                  openNotifications(context, 'artisan'),
+                            ),
                           ),
+                        ),
+                      if (!w.real) ...[
+                        const SizedBox(width: 8),
+                        _GlassButton(
+                          icon: Symbols.science_rounded,
+                          label: 'Demo controls',
+                          onTap: () => showSimPanel(context),
                         ),
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  // Availability: big, clear, green when receiving jobs.
+                  Tap(
+                    scale: .985,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      w.setOnline(!w.online);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      decoration: BoxDecoration(
+                        color: on
+                            ? _green.withValues(alpha: .13)
+                            : DJ.cream.withValues(alpha: .07),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: on
+                              ? _green.withValues(alpha: .45)
+                              : DJ.cream.withValues(alpha: .12),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 320),
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: on
+                                  ? _green.withValues(alpha: .2)
+                                  : DJ.cream.withValues(alpha: .1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 250),
+                              child: on
+                                  ? Center(
+                                      key: const ValueKey('on'),
+                                      child: PulseDot(color: _green, size: 10),
+                                    )
+                                  : Icon(
+                                      Symbols.power_settings_new_rounded,
+                                      key: const ValueKey('off'),
+                                      size: 22,
+                                      color: DJ.cream.withValues(alpha: .7),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  on ? 'You’re online' : 'You’re offline',
+                                  style: dj(16, weight: 800, color: DJ.cream),
+                                ),
+                                Text(
+                                  on
+                                      ? 'Receiving jobs near you'
+                                      : 'Turn on to receive new jobs',
+                                  style: dj(
+                                    12.5,
+                                    color: DJ.cream.withValues(alpha: .65),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _Switch(on: on),
+                        ],
+                      ),
                     ),
                   ),
-                  _Switch(on: w.online),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _Stat(
+                        icon: Symbols.payments_rounded,
+                        tone: DJ.gold,
+                        label: 'Today',
+                        value: cedi(w.earnedToday),
+                        onTap: () => ArtisanShell.goTab(context, 2),
+                      ),
+                      const SizedBox(width: 8),
+                      _Stat(
+                        icon: Symbols.star_rounded,
+                        tone: const Color(0xFFFBBF24),
+                        label: 'Rating',
+                        value: w.real
+                            ? (me.rating == null
+                                  ? 'New'
+                                  : me.rating!.toStringAsFixed(1))
+                            : '4.9',
+                        onTap: () => ArtisanShell.goTab(context, 4),
+                      ),
+                      const SizedBox(width: 8),
+                      _Stat(
+                        icon: Symbols.task_alt_rounded,
+                        tone: const Color(0xFF5EEAD4),
+                        label: 'Jobs',
+                        value: w.real
+                            ? '${me.jobsDone ?? 0}'
+                            : '${212 + w.done.where((d) => d.status == ArtStatus.rated).length}',
+                        onTap: () => ArtisanShell.goTab(context, 2),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _Stat(Symbols.payments_rounded, 'Today', cedi(w.earnedToday)),
-              const SizedBox(width: 8),
-              _Stat(
-                Symbols.star_rounded,
-                'Rating',
-                w.real
-                    ? (me.rating == null
-                          ? 'New'
-                          : me.rating!.toStringAsFixed(1))
-                    : '4.9',
-              ),
-              const SizedBox(width: 8),
-              _Stat(
-                Symbols.task_alt_rounded,
-                'Jobs',
-                w.real
-                    ? '${me.jobsDone ?? 0}'
-                    : '${212 + w.done.where((d) => d.status == ArtStatus.rated).length}',
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _Glow extends StatelessWidget {
+  const _Glow({required this.color, required this.size});
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+      ),
+    ),
+  );
+}
+
+/// A round glass button on the navy header.
+class _GlassButton extends StatelessWidget {
+  const _GlassButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: Tap(
+      onTap: onTap,
+      child: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: DJ.cream.withValues(alpha: .09),
+          shape: BoxShape.circle,
+          border: Border.all(color: DJ.cream.withValues(alpha: .14)),
+        ),
+        child: Icon(icon, size: 21, color: DJ.cream),
+      ),
+    ),
+  );
 }
 
 /// iOS-style switch (52×32) with a springy knob.
@@ -446,40 +576,66 @@ class _Switch extends StatelessWidget {
   );
 }
 
+/// One number on the header (today's money, rating, jobs done); tap to see more.
 class _Stat extends StatelessWidget {
-  const _Stat(this.icon, this.label, this.value);
+  const _Stat({
+    required this.icon,
+    required this.tone,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
   final IconData icon;
+  final Color tone;
   final String label, value;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-      decoration: BoxDecoration(
-        color: DJ.cream.withValues(alpha: .06),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: DJ.gold, fill: 1),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: dj(15, weight: 800, color: DJ.cream),
-                ),
-                Text(
-                  label,
-                  style: dj(11, color: DJ.cream.withValues(alpha: .55)),
-                ),
-              ],
+    child: Tap(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: DJ.cream.withValues(alpha: .07),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: DJ.cream.withValues(alpha: .08)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: .18),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: tone, fill: 1),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      style: dj(15, weight: 800, color: DJ.cream),
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: dj(11, color: DJ.cream.withValues(alpha: .6)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1083,7 +1239,11 @@ class ActiveJobCard extends StatelessWidget {
         else if (j.serverId == null)
           MediaStrip(job: j, dark: false),
         const SizedBox(height: 8),
-        ReportButton(side: CaseSide.artisan, jobId: j.id, serverJobId: j.serverId),
+        ReportButton(
+          side: CaseSide.artisan,
+          jobId: j.id,
+          serverJobId: j.serverId,
+        ),
       ],
     );
   }

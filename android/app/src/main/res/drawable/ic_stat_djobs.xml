@@ -1,11 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for D-JOBS pushes: a toolbox, white on transparent. -->
+<!-- Status-bar icon for D-JOBS pushes: the D-JOBS home-D mark with its tick (same
+     geometry as splash_mark / DjMark), white on transparent as Android requires.
+     Android tints it with default_notification_color (brand gold). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="100"
+    android:viewportHeight="100">
     <path
+        android:fillType="evenOdd"
         android:fillColor="#FFFFFFFF"
-        android:pathData="M10,4h4c1.1,0 2,0.9 2,2v1h4c1.1,0 2,0.9 2,2v3H2V9c0,-1.1 0.9,-2 2,-2h4V6C8,4.9 8.9,4 10,4zM10,6v1h4V6H10zM2,13h8v1c0,0.55 0.45,1 1,1h2c0.55,0 1,-0.45 1,-1v-1h8v5c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2V13z" />
+        android:pathData="M12,10 H50 A40,40 0 0,1 50,90 H12 Z M31,48 L50,29 L69,48 V72 H31 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.5,58 L47,64.5 L60,51.5" />
 </vector>

@@ -1,10 +1,13 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:djobs/core/theme/tokens.dart';
+import 'package:djobs/core/widgets/motion.dart';
 
-/// Neumorphic floating tab bar: a soft raised slab in the background tone,
-/// with the active tab sitting in a pressed-in well that slides between tabs.
+/// The artisan's floating bottom bar: frosted glass, with a navy pill (gold icon,
+/// white label) that slides under the active tab.
 class GlassTabBar extends StatelessWidget {
   const GlassTabBar({super.key, required this.items, required this.active, required this.onChanged, this.badgeIndex});
   final List<(IconData, String)> items;
@@ -16,72 +19,70 @@ class GlassTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottom = MediaQuery.of(context).padding.bottom;
     final dark = DJ.isDark;
-    final base = dark ? const Color(0xFF1C1C1F) : const Color(0xFFF0F2F5);
-    const height = 72.0;
+    const height = 70.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(18, 0, 18, bottom + 12),
+      padding: EdgeInsets.fromLTRB(14, 0, 14, bottom + 10),
       child: Container(
         height: height,
-        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: base,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: dark ? Colors.white.withValues(alpha: .05) : Colors.white.withValues(alpha: .9)),
-          boxShadow: dark
-              ? [
-                  BoxShadow(color: Colors.white.withValues(alpha: .04), blurRadius: 14, offset: const Offset(-5, -5)),
-                  BoxShadow(color: Colors.black.withValues(alpha: .7), blurRadius: 22, offset: const Offset(7, 9)),
-                ]
-              : const [
-                  BoxShadow(color: Color(0xFFFFFFFF), blurRadius: 16, offset: Offset(-6, -6)),
-                  BoxShadow(color: Color(0x40A3B1C6), blurRadius: 22, offset: Offset(8, 10)),
-                ],
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: [
+            BoxShadow(color: (dark ? Colors.black : const Color(0xFF0E3242)).withValues(alpha: dark ? .55 : .16), blurRadius: 30, offset: const Offset(0, 12)),
+          ],
         ),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final w = c.maxWidth / items.length;
-            return Stack(
-              children: [
-                // Raised pill under the active tab.
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 380),
-                  curve: Curves.easeOutBack,
-                  left: w * active + 4,
-                  width: w - 8,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: dark ? const Color(0xFF2A2A2F) : Colors.white,
-                      boxShadow: dark
-                          ? [BoxShadow(color: Colors.black.withValues(alpha: .55), blurRadius: 12, offset: const Offset(0, 5))]
-                          : const [
-                              BoxShadow(color: Color(0x1F101828), blurRadius: 14, offset: Offset(0, 6), spreadRadius: -2),
-                              BoxShadow(color: Color(0x0D101828), blurRadius: 2, offset: Offset(0, 1)),
-                            ],
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < items.length; i++)
-                      Expanded(
-                        child: _NeuTab(icon: items[i].$1, label: items[i].$2, active: active == i, badge: badgeIndex == i, onTap: () => onChanged(i)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(30),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: (dark ? const Color(0xFF16232B) : Colors.white).withValues(alpha: dark ? .86 : .88),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: dark ? Colors.white.withValues(alpha: .07) : const Color(0x140E3242)),
+              ),
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final w = c.maxWidth / items.length;
+                  return Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: Duration(milliseconds: calm(context) ? 0 : 420),
+                        curve: Curves.easeOutBack,
+                        left: w * active + 3,
+                        width: w - 6,
+                        top: 0,
+                        bottom: 0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(23),
+                            gradient: DJ.heroGradient,
+                            boxShadow: const [BoxShadow(color: Color(0x400E3242), blurRadius: 12, offset: Offset(0, 5))],
+                          ),
+                        ),
                       ),
-                  ],
-                ),
-              ],
-            );
-          },
+                      Row(
+                        children: [
+                          for (var i = 0; i < items.length; i++)
+                            Expanded(
+                              child: _Tab(icon: items[i].$1, label: items[i].$2, active: active == i, badge: badgeIndex == i, onTap: () => onChanged(i)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _NeuTab extends StatelessWidget {
-  const _NeuTab({required this.icon, required this.label, required this.active, required this.badge, required this.onTap});
+class _Tab extends StatelessWidget {
+  const _Tab({required this.icon, required this.label, required this.active, required this.badge, required this.onTap});
   final IconData icon;
   final String label;
   final bool active, badge;
@@ -89,52 +90,54 @@ class _NeuTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? DJ.accent : DJ.mute;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AnimatedScale(
-                scale: active ? 1.06 : 1,
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutBack,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: active ? 1 : 0),
-                  duration: const Duration(milliseconds: 220),
-                  builder: (_, f, _) => Icon(icon, size: 24, fill: f, weight: active ? 600 : 450, color: color),
-                ),
-              ),
-              if (badge)
-                Positioned(
-                  top: -1,
-                  right: -4,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: DJ.red,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: DJ.paper, width: 2),
-                    ),
+    final iconColor = active ? DJ.gold : DJ.mute;
+    final textColor = active ? Colors.white : DJ.mute;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedScale(
+                  scale: active ? 1.08 : 1,
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutBack,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: active ? 1 : 0),
+                    duration: const Duration(milliseconds: 240),
+                    builder: (_, f, _) => Icon(icon, size: 23, fill: f, weight: active ? 600 : 450, color: Color.lerp(DJ.mute, iconColor, f)),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 200),
-            style: dj(11, weight: active ? 750 : 550, color: color),
-            child: Text(label),
-          ),
-        ],
+                if (badge)
+                  Positioned(
+                    top: -2,
+                    right: -5,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: DJ.red, shape: BoxShape.circle, border: Border.all(color: DJ.paper, width: 2)),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              style: dj(10.5, weight: active ? 800 : 600, color: textColor),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -26,7 +26,10 @@ import 'package:djobs/artisan/models/registration_options.dart' show tradeIcon;
 
 /// My card, registry details, appearance and sign out.
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.asTab = false});
+
+  /// Shown as the Profile tab of the bottom bar (no back button, room for the bar).
+  final bool asTab;
 
   @override
   Widget build(BuildContext context) {
@@ -45,15 +48,16 @@ class ProfileScreen extends StatelessWidget {
           onRefresh: () => refreshArtisan(context),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+            padding: EdgeInsets.fromLTRB(20, 0, 20, asTab ? 120 : 30),
             children: [
               Transform.translate(
-                offset: const Offset(-20, 0),
+                offset: Offset(asTab ? 0 : -20, 0),
                 child: TopBar(
-                  title: 'My card',
-                  onBack: () => Navigator.pop(context),
+                  title: asTab ? 'Profile' : 'My card',
+                  onBack: asTab ? null : () => Navigator.pop(context),
                 ),
               ),
+
               const SizedBox(height: 6),
               ProCard(
                 id: me.id,
