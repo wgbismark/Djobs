@@ -20,11 +20,6 @@ import 'package:djobs/artisan/widgets/auth_widgets.dart';
 
 const _maxPhotoBytes = 5 * 1024 * 1024;
 
-Map<String, dynamic> _unwrap(Map<String, dynamic> response) =>
-    response['data'] is Map
-    ? Map<String, dynamic>.from(response['data'] as Map)
-    : response;
-
 String _photoApiError(ApiException error) => error.status == 429
     ? 'Too many tries. Wait a minute and try again.'
     : error.fields['photo']?.firstOrNull ?? error.detailForUi;
@@ -425,41 +420,6 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
     }
   }
 
-  Future<void> _upload() {
-    dropFocus();
-    final api = context.read<DjobsApi>();
-    final session = context.read<SessionStore>();
-    return _run(() async {
-      final photo = await _pickConfirmed(context, ImageSource.camera);
-      if (photo == null || !mounted) return;
-
-      if (photo.bytes.length > _maxPhotoBytes) {
-        setState(() => _error = 'The photo must be 5 MB or smaller.');
-        return;
-      }
-      final response = _unwrap(await api.uploadMyPhoto(photo));
-      if (response['photo_change'] is Map) {
-        _sent = Map<String, dynamic>.from(response['photo_change'] as Map);
-      }
-      try {
-        final profile = await api.getMyArtisanProfile();
-        if (profile['artisan'] is Map) {
-          session.updateFromServerProfile(
-            Map<String, dynamic>.from(profile['artisan'] as Map),
-          );
-          _sent = null;
-        }
-      } on ApiException catch (e) {
-        if (mounted) {
-          setState(
-            () => _error =
-                'Your photo was sent, but its status could not refresh: ${_photoApiError(e)}',
-          );
-        }
-      }
-    });
-  }
-
   Future<void> _withdraw() {
     final api = context.read<DjobsApi>();
     return _run(() async {
@@ -474,33 +434,57 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
   Widget build(BuildContext context) {
     final me = context.watch<SessionStore>().me!;
     final change = _sent ?? me.photoChange;
-    final status = change?['status'] as String?;
-    final pending = status == 'pending';
-    final rejected = status == 'rejected';
+    final pending = change?['status'] == 'pending';
     final newUrl = change?['photo_url'] as String?;
+    final hasPhoto = me.photoUrl?.isNotEmpty == true;
 
-    Widget labelled(String label, String? url, Color ring) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: url?.isNotEmpty == true,
-          label: url?.isNotEmpty == true ? 'See the whole picture' : null,
-          child: Tap(
-            onTap: url?.isNotEmpty == true
-                ? () => viewPhoto(
-                    context,
-                    NetworkImage(url!),
-                    title: label == 'Current' ? 'Profile picture' : 'Waiting for approval',
-                    canRemove: false,
-                  )
-                : null,
-            child: _Photo(url: url, initials: me.initials, size: 80, ring: ring),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: dj(12.5, weight: 700)),
-      ],
-    );
+    Widget labelled(String label, String? url, Color ring, {bool locked = false}) =>
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              button: url?.isNotEmpty == true,
+              label: url?.isNotEmpty == true ? 'See the whole picture' : null,
+              child: Tap(
+                onTap: url?.isNotEmpty == true
+                    ? () => viewPhoto(
+                        context,
+                        NetworkImage(url!),
+                        title: label == 'Current'
+                            ? 'Profile picture'
+                            : 'Waiting for approval',
+                        canRemove: false,
+                      )
+                    : null,
+                child: SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      _Photo(
+                        url: url,
+                        initials: me.initials,
+                        size: 96,
+                        ring: ring,
+                      ),
+                      if (locked)
+                        const Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: LockStamp(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (pending) ...[
+              const SizedBox(height: 6),
+              Text(label, style: dj(12.5, weight: 700)),
+            ],
+          ],
+        );
 
     return Reveal(
       index: 1,
@@ -514,22 +498,16 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                pending
-                    ? 'New picture waiting'
-                    : rejected
-                    ? 'New picture not approved'
-                    : 'Profile picture',
-                style: dj(16, weight: 800),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                pending
-                    ? 'D-JOBS is checking it. You will get an SMS. Your current picture stays until then.'
-                    : me.photoUrl?.isNotEmpty == true
-                    ? 'Tap your picture to see it whole. Changes use a live photo and need approval.'
-                    : 'Changes use a live photo and need approval.',
-                style: dj(13, color: DJ.mute, height: 1.4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      pending ? 'New picture waiting' : 'Profile picture',
+                      style: dj(16, weight: 800),
+                    ),
+                  ),
+                  const LockedPill(),
+                ],
               ),
               const SizedBox(height: 14),
               Wrap(
@@ -538,45 +516,53 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
                 spacing: 18,
                 runSpacing: 10,
                 children: [
-                  labelled('Current', me.photoUrl, DJ.teal),
+                  labelled('Current', me.photoUrl, DJ.teal, locked: true),
                   if (pending && newUrl != null) ...[
                     Icon(Symbols.arrow_forward_rounded, color: DJ.faint),
                     labelled('Waiting', newUrl, DJ.gold),
                   ],
                 ],
               ),
-              if (rejected &&
-                  (change?['decision_note'] as String?)?.isNotEmpty ==
-                      true) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: DJ.redSoft,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    change!['decision_note'] as String,
-                    style: dj(13, color: DJ.red, height: 1.4),
-                  ),
-                ),
-              ],
               const SizedBox(height: 14),
-              if (pending)
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                decoration: BoxDecoration(
+                  color: DJ.sand,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Symbols.verified_user_rounded,
+                      size: 20,
+                      fill: 1,
+                      color: DJ.teal,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        pending
+                            ? 'D-JOBS is checking your earlier request. Your current picture stays until then.'
+                            : hasPhoto
+                            ? 'Your picture is locked to your face check, so customers know it is really you. It cannot be changed. Tap it to see it whole.'
+                            : 'Your picture is locked to your face check, so customers know it is really you. It cannot be changed.',
+                        style: dj(13, color: DJ.mute, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (pending) ...[
+                const SizedBox(height: 14),
                 DjButton(
                   'Withdraw request',
                   variant: BtnVariant.secondary,
                   icon: Symbols.undo_rounded,
                   loading: _busy,
                   onPressed: _busy ? null : _withdraw,
-                )
-              else
-                DjButton(
-                  'Take new photo',
-                  icon: Symbols.camera_front_rounded,
-                  loading: _busy,
-                  onPressed: _busy ? null : _upload,
                 ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 ErrorBanner(_error!),
@@ -587,4 +573,68 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
       ),
     );
   }
+}
+
+/// A round lock stamp worn on a picture that cannot be changed.
+class LockStamp extends StatelessWidget {
+  const LockStamp({super.key, this.size = 30});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      label: 'Locked picture',
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: still ? 1 : .4, end: 1),
+        duration: still ? Duration.zero : const Duration(milliseconds: 420),
+        curve: Curves.easeOutBack,
+        builder: (_, t, child) => Transform.scale(scale: t, child: child),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: DJ.brandNavy,
+            shape: BoxShape.circle,
+            border: Border.all(color: DJ.white, width: 2.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .18),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Icon(
+            Symbols.lock_rounded,
+            size: size * .5,
+            fill: 1,
+            color: DJ.gold,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Locked" capsule for a card title.
+class LockedPill extends StatelessWidget {
+  const LockedPill({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+    decoration: BoxDecoration(
+      color: DJ.goldSoft,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Symbols.lock_rounded, size: 14, fill: 1, color: DJ.goldInk),
+        const SizedBox(width: 4),
+        Text('Locked', style: dj(12, weight: 800, color: DJ.goldInk)),
+      ],
+    ),
+  );
 }

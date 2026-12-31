@@ -105,6 +105,13 @@ const whatsNew = <String, List<Feature>>{
       'After you add a photo during registration, the form stays where you are.',
     ),
   ],
+  '1.0.39': [
+    Feature(
+      'shield',
+      'Your picture is locked',
+      'Artisan profile pictures come from the face check and can no longer be changed, so customers know it is really you.',
+    ),
+  ],
 };
 
 /// The Remote Config values (edited by the owner in the Firebase console).
