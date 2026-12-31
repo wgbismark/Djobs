@@ -66,6 +66,46 @@ void main() {
     });
   });
 
+  group('live frames on each phone', () {
+    // A centred face in the upright 720x1280 picture.
+    FaceObs face(double w) => FaceObs(Rect.fromCenter(center: const Offset(360, 640), width: w, height: w * 1.25));
+
+    test('iPhone: frames are upright already, though the sensor says 90', () {
+      const v = FrameView(ios: true, sensor: 90);
+      expect(v.rotation, 0);
+      final size = v.upright(720, 1280);
+      expect(size, const Size(720, 1280));
+      expect(judgeLook([face(400)], size), LookHint.ok);
+      expect(judgeLook([face(250)], size), LookHint.far);
+      expect(judgeLook([face(700)], size), LookHint.close);
+    });
+
+    test('Android: frames lie on their side and are turned', () {
+      for (final sensor in [90, 270]) {
+        final v = FrameView(ios: false, sensor: sensor);
+        expect(v.rotation, sensor);
+        final size = v.upright(1280, 720);
+        expect(size, const Size(720, 1280));
+        expect(judgeLook([face(400)], size), LookHint.ok);
+      }
+      expect(const FrameView(ios: false, sensor: 0).upright(720, 1280), const Size(720, 1280));
+    });
+
+    test('iPhone: mirrored angles still follow the words on screen (left, then right)', () {
+      const v = FrameView(ios: true, sensor: 90);
+      final t = TurnTracker();
+      expect(t.want, 1, reason: 'left');
+      expect(t.see(yaw: v.yaw(-24), oneFaceInside: true), isTrue, reason: 'own left is negative in the mirrored frame');
+      expect(t.see(yaw: v.yaw(1), oneFaceInside: true), isTrue);
+      expect(t.want, -1, reason: 'right');
+      expect(t.see(yaw: v.yaw(24), oneFaceInside: true), isTrue);
+      expect(t.see(yaw: v.yaw(-1), oneFaceInside: true), isTrue);
+      expect(t.step, TurnStep.done);
+      expect(v.yaw(null), isNull);
+      expect(const FrameView(ios: false, sensor: 270).yaw(24), 24);
+    });
+  });
+
   group('turning pictures', () {
     test('one side, middle, other side, middle: 4 pictures', () {
       final t = TurnTracker();

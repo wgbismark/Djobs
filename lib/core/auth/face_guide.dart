@@ -13,6 +13,33 @@ class FaceObs {
   final double? leftEye, rightEye;
 }
 
+/// How the live camera frames reach face detection on each phone.
+///
+/// Android: frames lie on their side (as the sensor sees them) and are not mirrored;
+/// ML Kit turns them by the sensor's rotation and gives boxes in the upright picture.
+/// iPhone: the camera plugin already delivers them upright and mirrored (front camera),
+/// while still reporting a sensor turn of 90, and ML Kit's plugin ignores the rotation:
+/// boxes are in the frame as it is. Turning the size there too puts the oval in the
+/// wrong place, and no distance is ever right.
+class FrameView {
+  const FrameView({required this.ios, required this.sensor});
+  final bool ios;
+
+  /// The camera's reported sensorOrientation in degrees.
+  final int sensor;
+
+  /// Degrees to turn the frame to be upright.
+  int get rotation => ios ? 0 : sensor % 360;
+
+  /// The upright picture's size for a frame of [width] x [height].
+  Size upright(int width, int height) => rotation == 90 || rotation == 270
+      ? Size(height.toDouble(), width.toDouble())
+      : Size(width.toDouble(), height.toDouble());
+
+  /// headEulerAngleY as if not mirrored, so + always means the person's own left.
+  double? yaw(double? y) => y == null ? null : (ios ? -y : y);
+}
+
 /// What the person should fix before the photo is taken (T-154).
 enum LookHint {
   ok,

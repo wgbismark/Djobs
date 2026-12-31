@@ -354,12 +354,12 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
     unawaited(_look(img).whenComplete(() => _detecting = false));
   }
 
-  InputImageRotation _rotation() {
-    final s = _camera?.description.sensorOrientation ?? 0;
-    // Portrait only, so the device adds nothing; the front camera's sensor turn is it.
-    return InputImageRotationValue.fromRawValue(s % 360) ??
-        InputImageRotation.rotation0deg;
-  }
+  /// Portrait only, so the device adds nothing; the front camera's sensor turn is it
+  /// (Android). iPhone frames are upright already.
+  FrameView get _view => FrameView(
+    ios: Platform.isIOS,
+    sensor: _camera?.description.sensorOrientation ?? 0,
+  );
 
   InputImage? _input(CameraImage img) {
     final format = InputImageFormatValue.fromRawValue(img.format.raw);
@@ -371,7 +371,9 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       bytes: plane.bytes,
       metadata: InputImageMetadata(
         size: Size(img.width.toDouble(), img.height.toDouble()),
-        rotation: _rotation(),
+        rotation:
+            InputImageRotationValue.fromRawValue(_view.rotation) ??
+            InputImageRotation.rotation0deg,
         format: format,
         bytesPerRow: plane.bytesPerRow,
       ),
@@ -422,18 +424,13 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       return;
     }
     if (!mounted) return;
-    final r = _rotation();
-    final turned =
-        r == InputImageRotation.rotation90deg ||
-        r == InputImageRotation.rotation270deg;
-    final size = turned
-        ? Size(img.height.toDouble(), img.width.toDouble())
-        : Size(img.width.toDouble(), img.height.toDouble());
+    final view = _view;
+    final size = view.upright(img.width, img.height);
     final seen = [
       for (final f in faces)
         FaceObs(
           f.boundingBox,
-          yaw: f.headEulerAngleY,
+          yaw: view.yaw(f.headEulerAngleY),
           roll: f.headEulerAngleZ,
           leftEye: f.leftEyeOpenProbability,
           rightEye: f.rightEyeOpenProbability,
