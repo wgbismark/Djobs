@@ -86,6 +86,7 @@ class _CustomerProfilePhotoCardState extends State<CustomerProfilePhotoCard> {
   String? _error;
 
   Future<void> _pickAndUpload({required bool hasPhoto}) async {
+    dropFocus();
     final action = await showDjSheet<String>(
       context,
       builder: (sheetContext) => SingleChildScrollView(
@@ -111,6 +112,13 @@ class _CustomerProfilePhotoCardState extends State<CustomerProfilePhotoCard> {
             ),
             if (hasPhoto) ...[
               const SizedBox(height: 8),
+              DjButton(
+                'See whole picture',
+                variant: BtnVariant.ghost,
+                icon: Symbols.zoom_out_map_rounded,
+                onPressed: () => Navigator.pop(sheetContext, 'view'),
+              ),
+              const SizedBox(height: 8),
               TextButton.icon(
                 style: TextButton.styleFrom(
                   foregroundColor: DJ.red,
@@ -126,6 +134,13 @@ class _CustomerProfilePhotoCardState extends State<CustomerProfilePhotoCard> {
       ),
     );
     if (!mounted || action == null) return;
+    if (action == 'view') {
+      final url = context.read<AccountStore>().user?['photo_url'] as String?;
+      if (url != null && url.isNotEmpty) {
+        await viewPhoto(context, NetworkImage(url), title: 'Profile picture', canRemove: false);
+      }
+      return;
+    }
     if (action == 'remove') {
       await _remove();
     } else {
@@ -351,7 +366,7 @@ class _Photo extends StatelessWidget {
                 : Image.network(
                     url!,
                     fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
+                    alignment: faceCrop,
                     errorBuilder: (_, _, _) => fallback,
                   ),
             if (busy)
@@ -411,6 +426,7 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
   }
 
   Future<void> _upload() {
+    dropFocus();
     final api = context.read<DjobsApi>();
     final session = context.read<SessionStore>();
     return _run(() async {
@@ -466,7 +482,21 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
     Widget labelled(String label, String? url, Color ring) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Photo(url: url, initials: me.initials, size: 80, ring: ring),
+        Semantics(
+          button: url?.isNotEmpty == true,
+          label: url?.isNotEmpty == true ? 'See the whole picture' : null,
+          child: Tap(
+            onTap: url?.isNotEmpty == true
+                ? () => viewPhoto(
+                    context,
+                    NetworkImage(url!),
+                    title: label == 'Current' ? 'Profile picture' : 'Waiting for approval',
+                    canRemove: false,
+                  )
+                : null,
+            child: _Photo(url: url, initials: me.initials, size: 80, ring: ring),
+          ),
+        ),
         const SizedBox(height: 6),
         Text(label, style: dj(12.5, weight: 700)),
       ],
@@ -496,6 +526,8 @@ class _ArtisanProfilePhotoCardState extends State<ArtisanProfilePhotoCard> {
               Text(
                 pending
                     ? 'D-JOBS is checking it. You will get an SMS. Your current picture stays until then.'
+                    : me.photoUrl?.isNotEmpty == true
+                    ? 'Tap your picture to see it whole. Changes use a live photo and need approval.'
                     : 'Changes use a live photo and need approval.',
                 style: dj(13, color: DJ.mute, height: 1.4),
               ),

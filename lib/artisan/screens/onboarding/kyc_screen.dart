@@ -456,6 +456,7 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   Future<void> _addDocument(String kind) async {
+    dropFocus();
     if (_uploading.contains(kind) ||
         (kind == 'proof_of_work' && _count(kind) >= 3)) {
       return;

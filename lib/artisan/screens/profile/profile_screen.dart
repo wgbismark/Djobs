@@ -17,6 +17,7 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/cases/report_problem_screen.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
+import 'package:djobs/core/widgets/photo_preview.dart';
 import 'package:djobs/artisan/widgets/reference_status.dart';
 import 'package:djobs/artisan/screens/profile/help_requests_screen.dart';
 import 'package:djobs/artisan/screens/profile/my_skills_screen.dart';
@@ -66,6 +67,15 @@ class ProfileScreen extends StatelessWidget {
                 trade: me.trade,
                 regId: me.regId,
                 tone: DJ.brandTeal,
+                photoUrl: me.photoUrl,
+                onPhotoTap: me.photoUrl?.isNotEmpty == true
+                    ? () => viewPhoto(
+                        context,
+                        NetworkImage(me.photoUrl!),
+                        title: 'Profile picture',
+                        canRemove: false,
+                      )
+                    : null,
               ),
               const SizedBox(height: 12),
               const ArtisanProfilePhotoCard(),

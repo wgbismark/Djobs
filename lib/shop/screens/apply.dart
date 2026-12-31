@@ -343,6 +343,7 @@ class _DocTileState extends State<_DocTile> {
 
   Future<void> _add() async {
     if (_busy) return;
+    dropFocus();
     if (widget.demo) {
       setState(() => _busy = true);
       await Future<void>.delayed(const Duration(milliseconds: 700));

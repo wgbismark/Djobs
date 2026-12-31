@@ -188,7 +188,7 @@ class _Header extends StatelessWidget {
           children: [
             url == null
                 ? _Initials(initials)
-                : Image.network(url, fit: BoxFit.cover, alignment: const Alignment(0, -.35), errorBuilder: (_, _, _) => _Initials(initials)),
+                : Image.network(url, fit: BoxFit.cover, alignment: faceCrop, errorBuilder: (_, _, _) => _Initials(initials)),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(

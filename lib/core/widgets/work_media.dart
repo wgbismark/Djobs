@@ -174,6 +174,7 @@ class _WorkMediaPickerState extends State<WorkMediaPicker> {
       : 'Couldn’t open the camera. Try again, or choose from the gallery.';
 
   Future<void> _addPhoto() async {
+    dropFocus();
     if (_busy || !widget.enabled) return;
     if (_photosLeft <= 0)
       return _say(
@@ -241,6 +242,7 @@ class _WorkMediaPickerState extends State<WorkMediaPicker> {
   }
 
   Future<void> _addVideo() async {
+    dropFocus();
     if (_busy || !widget.enabled) return;
     final src = await _source(video: true);
     if (src == null || !mounted) return;

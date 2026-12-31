@@ -120,6 +120,7 @@ class _AssistedTermsScreenState extends State<AssistedTermsScreen> {
   }
 
   Future<void> _captureMark() async {
+    dropFocus();
     try {
       final photo = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 1600);
       if (photo == null) {

@@ -93,6 +93,18 @@ const whatsNew = <String, List<Feature>>{
       'Every update about your jobs and money, in one place, with the D-JOBS logo.',
     ),
   ],
+  '1.0.38': [
+    Feature(
+      'camera',
+      'Your whole face in your picture',
+      'Profile pictures now show your full head, on your card too. Tap one to see it whole.',
+    ),
+    Feature(
+      'photo',
+      'Smoother photo uploads',
+      'After you add a photo during registration, the form stays where you are.',
+    ),
+  ],
 };
 
 /// The Remote Config values (edited by the owner in the Firebase console).

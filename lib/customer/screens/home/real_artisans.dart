@@ -138,7 +138,7 @@ class _Card extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (photo != null)
-                    Image.network(photo, fit: BoxFit.cover, alignment: const Alignment(0, -.4), errorBuilder: (_, _, _) => fallback)
+                    Image.network(photo, fit: BoxFit.cover, alignment: faceCrop, errorBuilder: (_, _, _) => fallback)
                   else
                     fallback,
                   Positioned(

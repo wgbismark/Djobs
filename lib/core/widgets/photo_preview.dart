@@ -8,6 +8,13 @@ import 'package:djobs/core/theme/tokens.dart';
 import 'package:djobs/core/widgets/motion.dart';
 import 'package:djobs/core/widgets/ui.dart';
 
+/// Lets go of any text box before a photo is picked or shown.
+///
+/// Android's back key hides the keyboard but leaves the box focused; when the camera,
+/// a sheet or the preview closes, Flutter gives focus back to it, so the keyboard pops
+/// up and the form jumps to that box (e.g. the partner manager search). Call this first.
+void dropFocus() => FocusManager.instance.primaryFocus?.unfocus();
+
 /// What the person decided after seeing the picture they just took or picked.
 enum PhotoChoice { use, again }
 
@@ -20,7 +27,9 @@ Future<PhotoChoice?> previewPhoto(
   String? hint,
   String use = 'Use this photo',
   String again = 'Take another',
-}) => Navigator.of(context).push<PhotoChoice>(
+}) {
+  dropFocus();
+  return Navigator.of(context).push<PhotoChoice>(
   PageRouteBuilder(
     opaque: false,
     transitionDuration: Duration(milliseconds: calm(context) ? 0 : 320),
@@ -31,20 +40,23 @@ Future<PhotoChoice?> previewPhoto(
       child: ScaleTransition(scale: Tween(begin: .96, end: 1.0).animate(CurvedAnimation(parent: a, curve: DJ.sheetCurve)), child: c),
     ),
   ),
-);
+  );
+}
 
 /// A picture already added, full screen (pinch to zoom). With [onRemove] it also offers
 /// "Remove", after asking; returns true when removed.
-Future<bool> viewPhoto(BuildContext context, ImageProvider image, {String? title, bool canRemove = true, String removeLabel = 'Remove this photo'}) async =>
-    await Navigator.of(context).push<bool>(
-      PageRouteBuilder(
-        opaque: false,
-        transitionDuration: Duration(milliseconds: calm(context) ? 0 : 300),
-        pageBuilder: (_, _, _) => _PhotoPage(image: image, title: title ?? '', removeLabel: canRemove ? removeLabel : null),
-        transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
-      ),
-    ) ==
-    true;
+Future<bool> viewPhoto(BuildContext context, ImageProvider image, {String? title, bool canRemove = true, String removeLabel = 'Remove this photo'}) async {
+  dropFocus();
+  final removed = await Navigator.of(context).push<bool>(
+    PageRouteBuilder(
+      opaque: false,
+      transitionDuration: Duration(milliseconds: calm(context) ? 0 : 300),
+      pageBuilder: (_, _, _) => _PhotoPage(image: image, title: title ?? '', removeLabel: canRemove ? removeLabel : null),
+      transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
+    ),
+  );
+  return removed == true;
+}
 
 /// "Remove this photo?" — nothing is removed by a slip of the finger.
 Future<bool> confirmRemovePhoto(BuildContext context, {String what = 'photo'}) async =>

@@ -74,6 +74,7 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
   );
 
   Future<void> _addVideo() async {
+    dropFocus();
     final src = await _source('Add a video (up to 1 minute)');
     if (src == null) return;
     final x = await _picker.pickVideo(source: src, maxDuration: const Duration(seconds: maxVideoSeconds));
@@ -93,6 +94,7 @@ class _AttachmentPickerState extends State<AttachmentPicker> {
   }
 
   Future<void> _addPhoto() async {
+    dropFocus();
     if (_photos.length >= maxPhotos) return _say('Up to $maxPhotos photos.');
     final src = await _source('Add a photo');
     if (src == null) return;

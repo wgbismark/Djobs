@@ -425,6 +425,11 @@ class Pill extends StatelessWidget {
   }
 }
 
+/// Where a person's photo is cropped when it doesn't fit its frame: a little above the
+/// middle, so the whole head shows (hair to chin), not the empty space above it.
+/// Phone photos are tall; cropping from the top cut faces off at the eyes.
+const faceCrop = Alignment(0, -.35);
+
 /// Person avatar: photo from `assets/images/people/{id}.jpg`, else initials on tone.
 class PersonAvatar extends StatelessWidget {
   PersonAvatar({
@@ -472,13 +477,15 @@ class PersonAvatar extends StatelessWidget {
             ? Image.network(
                 (photoUrl ?? livePhotos[id])!,
                 fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
+                alignment: faceCrop,
+                width: size,
+                height: size,
                 errorBuilder: (_, _, _) => fallback,
               )
             : SmartImage(
                 Img.person(id),
                 fallback: fallback,
-                alignment: Alignment.topCenter,
+                alignment: faceCrop,
               ),
       ),
     );
@@ -1096,9 +1103,17 @@ class ProCard extends StatefulWidget {
     required this.trade,
     required this.regId,
     required this.tone,
+    this.photoUrl,
+    this.onPhotoTap,
   });
   final String id, name, initials, trade, regId;
   final Color tone;
+
+  /// The person's real photo (else a saved one for [id], else initials).
+  final String? photoUrl;
+
+  /// Tapping the photo, e.g. to see the whole picture.
+  final VoidCallback? onPhotoTap;
   @override
   State<ProCard> createState() => _ProCardState();
 }
@@ -1243,22 +1258,41 @@ class _ProCardState extends State<ProCard> with SingleTickerProviderStateMixin {
                                 width: 2 * s,
                               ),
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(6 * s),
-                              child: SmartImage(
-                                Img.person(widget.id),
-                                alignment: Alignment.topCenter,
-                                fallback: Container(
-                                  color: widget.tone,
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    widget.initials,
-                                    style: dj(
-                                      24 * s,
-                                      weight: 800,
-                                      color: DJ.cream,
-                                    ),
-                                  ),
+                            child: Tap(
+                              onTap: widget.onPhotoTap,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6 * s),
+                                child: Builder(
+                                  builder: (context) {
+                                    final fallback = Container(
+                                      color: widget.tone,
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        widget.initials,
+                                        style: dj(
+                                          24 * s,
+                                          weight: 800,
+                                          color: DJ.cream,
+                                        ),
+                                      ),
+                                    );
+                                    final url =
+                                        widget.photoUrl ?? livePhotos[widget.id];
+                                    return url == null || url.isEmpty
+                                        ? SmartImage(
+                                            Img.person(widget.id),
+                                            alignment: faceCrop,
+                                            fallback: fallback,
+                                          )
+                                        : Image.network(
+                                            url,
+                                            fit: BoxFit.cover,
+                                            alignment: faceCrop,
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            errorBuilder: (_, _, _) => fallback,
+                                          );
+                                  },
                                 ),
                               ),
                             ),
