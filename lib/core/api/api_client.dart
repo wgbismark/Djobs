@@ -45,20 +45,23 @@ class ApiException implements Exception {
       final errors = j['errors'];
       return ApiException(
         r.statusCode,
-        (j['detail'] ?? j['title'] ?? 'Something went wrong.') as String,
-        code: j['code'] as String?,
-        purpose: j['purpose'] as String?,
+        '${j['detail'] ?? j['title'] ?? 'Something went wrong. (Error ${r.statusCode})'}',
+        code: j['code']?.toString(),
+        purpose: j['purpose']?.toString(),
         fields: errors is Map
             ? {
                 for (final e in errors.entries)
-                  '${e.key}': (e.value as List).map((m) => '$m').toList(),
+                  '${e.key}': e.value is List
+                      ? [for (final m in e.value as List) '$m']
+                      : ['${e.value}'],
               }
             : const {},
       );
     } catch (_) {
       return ApiException(
         r.statusCode,
-        'Something went wrong. Please try again.',
+        // Not an answer the app can read (a server or network page): the number says which.
+        'Something went wrong. Please try again. (Error ${r.statusCode})',
       );
     }
   }

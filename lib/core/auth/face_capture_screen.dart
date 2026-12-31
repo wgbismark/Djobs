@@ -27,7 +27,29 @@ typedef FaceCaptureLauncher = Future<FaceCapture?> Function(
 );
 
 /// Opens our own front camera. Returns null when the person closes it.
-Future<FaceCapture?> openFaceCapture(BuildContext context) =>
+Future<FaceCapture?> openFaceCapture(BuildContext context) async {
+  final shot = await _pushFaceCapture(context);
+  if (shot == null || kIsWeb || !Platform.isIOS) return shot;
+  return FaceCapture(await _plainJpeg(shot.selfie), [
+    for (final f in shot.frames) await _plainJpeg(f),
+  ]);
+}
+
+/// iPhone camera files keep the picture on its side with a rotation tag, plus Apple
+/// colour and camera data. The server gets ordinary upright JPEGs instead, as from
+/// Android. If that can't be done, the picture goes as it is.
+Future<Uint8List> _plainJpeg(Uint8List jpg) async {
+  try {
+    final out = await const MethodChannel('djobs/face_ml')
+        .invokeMethod<Uint8List>('plainJpeg', jpg)
+        .timeout(const Duration(seconds: 8));
+    return out == null || out.isEmpty ? jpg : out;
+  } catch (_) {
+    return jpg;
+  }
+}
+
+Future<FaceCapture?> _pushFaceCapture(BuildContext context) =>
     Navigator.of(context).push<FaceCapture>(
       PageRouteBuilder(
         fullscreenDialog: true,
