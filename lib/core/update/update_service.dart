@@ -112,6 +112,13 @@ const whatsNew = <String, List<Feature>>{
       'Artisan profile pictures come from the face check and can no longer be changed, so customers know it is really you.',
     ),
   ],
+  '1.0.40': [
+    Feature(
+      'camera',
+      'No selfie to take',
+      'Artisan sign up is shorter: the face check photo is used, so there is no separate selfie step.',
+    ),
+  ],
 };
 
 /// The Remote Config values (edited by the owner in the Firebase console).

@@ -967,7 +967,7 @@ class _KycScreenState extends State<KycScreen> {
     key: _faceField,
     padding: const EdgeInsets.only(bottom: 12),
     child: DjCard(
-      border: _faceDone
+      border: _faceDone && _selfieOk
           ? DJ.green
           : _showMissing && !_selfieOk
           ? DJ.red
@@ -977,12 +977,12 @@ class _KycScreenState extends State<KycScreen> {
       child: Row(
         children: [
           IconTile(
-            _faceDone
+            _faceDone && _selfieOk
                 ? Symbols.verified_user_rounded
                 : Symbols.face_retouching_natural_rounded,
             size: 48,
-            bg: _faceDone ? DJ.greenSoft : DJ.accentSoft,
-            fg: _faceDone ? DJ.green : DJ.accent,
+            bg: _faceDone && _selfieOk ? DJ.greenSoft : DJ.accentSoft,
+            fg: _faceDone && _selfieOk ? DJ.green : DJ.accent,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -990,11 +990,19 @@ class _KycScreenState extends State<KycScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _faceDone ? 'Face check done' : 'Step 1 · Face check',
+                  _faceDone && !_selfieOk
+                      ? 'Face check once more'
+                      : _faceDone
+                      ? 'Face check done'
+                      : 'Step 1 · Face check',
                   style: dj(15.5, weight: 800),
                 ),
                 Text(
-                  _faceDone ? 'Thanks. Its photo is used as your selfie.' : 'A quick live check with your camera. It also takes your selfie.',
+                  _faceDone && !_selfieOk
+                      ? 'Your photo did not reach us. Tap to do it again.'
+                      : _faceDone
+                      ? 'Thanks. Its photo is used as your profile picture.'
+                      : 'A quick live check with your camera. No selfie needed.',
                   style: dj(12.5, color: DJ.mute),
                 ),
                 if (_showMissing && !_selfieOk)
@@ -1009,10 +1017,10 @@ class _KycScreenState extends State<KycScreen> {
             ),
           ),
           Icon(
-            _faceDone
+            _faceDone && _selfieOk
                 ? Symbols.check_circle_rounded
                 : Symbols.chevron_right_rounded,
-            color: _faceDone ? DJ.green : DJ.faint,
+            color: _faceDone && _selfieOk ? DJ.green : DJ.faint,
             fill: 1,
           ),
         ],
@@ -1262,7 +1270,7 @@ class _KycScreenState extends State<KycScreen> {
                                 ? me.registration!.message
                                 : me.kycInfoRequest ??
                                       'Upload the documents requested by our verification team.')
-                          : 'Enter your Ghana Card number, take a selfie and add proof of your work. Our team reviews it before you go live.',
+                          : 'Enter your Ghana Card number, do a quick face check and add proof of your work. Our team reviews it before you go live.',
                       style: leadStyle,
                     ),
                     const SizedBox(height: 22),
@@ -1383,17 +1391,8 @@ class _KycScreenState extends State<KycScreen> {
                           onYouAreAPartnerManager: _partnerManagerNotice,
                         ),
                       ),
+                    // No separate selfie: the face check's photo is sent as the selfie.
                     _faceCard(),
-                    // After the face check its photo is the selfie: only ask if the server still wants one.
-                    if (!_faceDone || _selfieNeeded)
-                      _documentCard(
-                        'selfie',
-                        Symbols.face_rounded,
-                        'Selfie',
-                        _faceDone
-                            ? 'Take one quick photo of your face now'
-                            : 'Or do the face check above instead',
-                      ),
                     _documentCard(
                       'proof_of_work',
                       Symbols.construction_rounded,
@@ -1490,7 +1489,7 @@ List<String> artisanRegistrationMissingRequirements({
     if (!hasRegionOrDistrict) 'Choose your region or district',
     if (!hasTrade) 'Choose a service',
     if (!acceptedTerms) 'Accept the artisan terms',
-    if (!hasSelfie) 'Upload your selfie',
+    if (!hasSelfie) 'Do the face check',
     if (!hasCertificate && workPhotoCount < 2)
       'Upload 2 work photos or a certificate',
   ];
